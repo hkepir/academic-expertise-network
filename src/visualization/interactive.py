@@ -8,8 +8,7 @@ Tarayıcıda açılan, yakınlaştırılabilir ve düğümlerine tıklanabilen H
 
 from pathlib import Path
 
-from src.graph.graph import Graph
-
+from src.graph.graf_sozlugu import Graph
 
 def export_interactive(
     graph: Graph,

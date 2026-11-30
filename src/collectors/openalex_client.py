@@ -14,7 +14,7 @@ Dokümantasyon: https://docs.openalex.org
 
 from collections.abc import Iterator
 
-from src import config
+from src import sabitler
 
 
 class OpenAlexClient:
@@ -22,12 +22,12 @@ class OpenAlexClient:
 
     def __init__(
         self,
-        base_url: str = config.OPENALEX_BASE_URL,
-        mailto: str = config.OPENALEX_MAILTO,
-        api_key: str = config.OPENALEX_API_KEY,
-        per_page: int = config.OPENALEX_PER_PAGE,
-        delay: float = config.REQUEST_DELAY_SECONDS,
-        max_retries: int = config.MAX_RETRIES,
+        base_url: str = sabitler.OPENALEX_BASE_URL,
+        mailto: str = sabitler.OPENALEX_MAILTO,
+        api_key: str = sabitler.OPENALEX_API_KEY,
+        per_page: int = sabitler.OPENALEX_PER_PAGE,
+        delay: float = sabitler.REQUEST_DELAY_SECONDS,
+        max_retries: int = sabitler.MAX_RETRIES,
     ) -> None:
         # TODO: requests.Session oluştur, User-Agent başlığını ayarla
         raise NotImplementedError
@@ -68,7 +68,7 @@ class OpenAlexClient:
     def get_authors_by_institution(
         self,
         institution_id: str,
-        field_id: str | None = config.OPENALEX_CS_FIELD_ID,
+        field_id: str | None = sabitler.OPENALEX_CS_FIELD_ID,
         max_results: int | None = None,
     ) -> Iterator[dict]:
         """Kuruma bağlı (ve isteğe bağlı olarak CS alanında çalışan) yazarları getirir.

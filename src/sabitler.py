@@ -17,9 +17,9 @@ DATA_DIR = BASE_DIR / "data"
 RAW_DATA_DIR = DATA_DIR / "raw"                  # API / scraping ham çıktıları
 PROCESSED_DATA_DIR = DATA_DIR / "processed"      # Temizlenmiş teslim verisi
 
-UNIVERSITIES_FILE = DATA_DIR / "universities.json"    # Taranacak üniversiteler
-AREA_SYNONYMS_FILE = DATA_DIR / "area_synonyms.json"  # Alan adı normalizasyonu
-AREA_HIERARCHY_FILE = DATA_DIR / "area_hierarchy.json"  # (Bonus) alan hiyerarşisi
+UNIVERSITIES_FILE = DATA_DIR / "universiteler.json"    # Taranacak üniversiteler
+AREA_SYNONYMS_FILE = DATA_DIR / "alan_cagristirma_kelimeleri.json"  # Alan adı normalizasyonu
+AREA_HIERARCHY_FILE = DATA_DIR / "ust_alanlar.json"  # (Bonus) alan hiyerarşisi
 
 ACADEMICS_JSON = PROCESSED_DATA_DIR / "academics.json"
 ACADEMICS_CSV = PROCESSED_DATA_DIR / "academics.csv"

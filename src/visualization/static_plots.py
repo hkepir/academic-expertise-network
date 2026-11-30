@@ -12,8 +12,8 @@ Düğüm renkleri türe göre (akademisyen / alan / üniversite) belirlenir.
 
 from pathlib import Path
 
-from src.analysis.performance import BenchmarkResult
-from src.graph.graph import Graph, NodeType
+from src.analysis.performans import BenchmarkResult
+from src.graph.graf_sozlugu import Graph, NodeType
 
 NODE_COLORS: dict[NodeType, str] = {
     NodeType.ACADEMIC: "#4C72B0",

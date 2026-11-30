@@ -9,10 +9,10 @@ böylece başlatma mantığı tekrar yazılmaz.
 from dataclasses import dataclass
 from pathlib import Path
 
-from src import config
+from src import sabitler
 from src.analysis.sorgu_sinifi import QueryService
 from src.data_layer.veri_dogrulama import LoadReport
-from src.graph.graf_olusturucu import GraphSet
+from src.graph.graf_sozlugu import GraphSet
 from src.models import Academic
 
 
@@ -26,7 +26,7 @@ class AppContext:
     load_report: LoadReport
 
 
-def create_app_context(data_path: Path = config.ACADEMICS_JSON) -> AppContext:
+def create_app_context(data_path: Path = sabitler.ACADEMICS_JSON) -> AppContext:
     """Veriyi okur (hatalı satırları raporlar), grafları kurar, servisleri hazırlar.
 
     Raises:
