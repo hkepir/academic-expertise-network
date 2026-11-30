@@ -1,0 +1,8 @@
+[
+  {"id": "T1", "name": "Ayşe Yılmaz", "title": "Prof. Dr.", "university": "Üniversite A", "department": "Bilgisayar Mühendisliği", "areas": ["Machine Learning", "Computer Vision", "Natural Language Processing"]},
+  {"id": "T2", "name": "John Smith", "title": "Assoc. Prof.", "university": "Üniversite B", "department": "Computer Science", "areas": ["Machine Learning", "Natural Language Processing", "Robotics"]},
+  {"id": "T3", "name": "Can Demir", "title": "Dr. Öğr. Üyesi", "university": "Üniversite A", "department": "Bilgisayar Mühendisliği", "areas": ["Robotics"]},
+  {"id": "T4", "name": "Elif Kaya", "title": "Doç. Dr.", "university": "Üniversite C", "department": "Bilgisayar Mühendisliği", "areas": ["Cryptography"]},
+  {"id": "T5", "name": "", "university": "Üniversite C", "areas": ["Databases"]},
+  {"id": "T6", "name": "Eksik Alanlı Hoca", "university": "Üniversite B"}
+]

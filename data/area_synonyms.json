@@ -1,0 +1,9 @@
+{
+  "_aciklama": "Anahtar: standart alan adı, değer: eş anlamlı/yazım varyasyonları (küçük harf). AreaNormalizer kullanır.",
+  "Machine Learning": ["ml", "machine-learning", "makine öğrenmesi", "makine öğrenimi"],
+  "Deep Learning": ["dl", "deep-learning", "derin öğrenme"],
+  "Artificial Intelligence": ["ai", "yapay zeka", "yapay zekâ"],
+  "Computer Vision": ["cv", "bilgisayarlı görü", "görüntü işleme ve anlama"],
+  "Natural Language Processing": ["nlp", "doğal dil işleme"],
+  "Robotics": ["robotik"]
+}

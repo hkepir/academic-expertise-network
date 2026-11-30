@@ -1,0 +1,32 @@
+[
+  {
+    "name": "Bursa Teknik Üniversitesi",
+    "country": "TR",
+    "openalex_id": null,
+    "department_url": null,
+    "aliases": ["BTÜ", "Bursa Technical University"],
+    "scraper": {
+      "type": "static",
+      "list_selector": "",
+      "name_selector": "",
+      "title_selector": "",
+      "keyword_selector": "",
+      "next_page_selector": ""
+    }
+  },
+  {
+    "name": "ÖRNEK: Üniversite Adı",
+    "country": "TR",
+    "openalex_id": "ÖRNEK: I1234567890 (https://api.openalex.org/institutions?search=... ile bulun)",
+    "department_url": "ÖRNEK: https://ceng.ornek.edu.tr/akademik-kadro",
+    "aliases": [],
+    "scraper": {
+      "type": "static | dynamic",
+      "list_selector": "ÖRNEK: div.staff-card",
+      "name_selector": "ÖRNEK: h3.name",
+      "title_selector": "ÖRNEK: span.title",
+      "keyword_selector": "ÖRNEK: ul.interests li",
+      "next_page_selector": ""
+    }
+  }
+]

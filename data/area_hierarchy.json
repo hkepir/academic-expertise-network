@@ -1,0 +1,9 @@
+{
+  "_aciklama": "(BONUS) Alan -> üst alan eşlemesi. AreaHierarchy kullanır. Kök alanların üst alanı null.",
+  "Artificial Intelligence": null,
+  "Machine Learning": "Artificial Intelligence",
+  "Deep Learning": "Machine Learning",
+  "Computer Vision": "Artificial Intelligence",
+  "Natural Language Processing": "Artificial Intelligence",
+  "Robotics": "Artificial Intelligence"
+}

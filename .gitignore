@@ -1,0 +1,27 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+
+# Sanal ortam
+venv/
+.venv/
+env/
+
+# Gizli ayarlar
+.env
+
+# Ham API / scraping çıktıları (büyük olabilir)
+data/raw/*
+!data/raw/.gitkeep
+
+# Üretilen çıktılar
+output/figures/*
+output/interactive/*
+!output/figures/.gitkeep
+!output/interactive/.gitkeep
+
+# IDE
+.vscode/
+.idea/

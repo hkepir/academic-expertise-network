@@ -1,0 +1,18 @@
+# --- Veri toplama ---
+requests>=2.31
+beautifulsoup4>=4.12
+selenium>=4.20
+
+# --- Görselleştirme (graf yapısı kendi sınıfımızla kurulur; NetworkX sadece çizim/bonus için) ---
+networkx>=3.2
+matplotlib>=3.8
+
+# --- Bonus ---
+pyvis>=0.3
+streamlit>=1.35
+
+# --- Yardımcı ---
+python-dotenv>=1.0
+
+# --- Test ---
+pytest>=8.0
