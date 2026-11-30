@@ -23,7 +23,7 @@ fırlatılır (öneri listesiyle birlikte), arayüz bunları yakalar.
 
 from dataclasses import dataclass
 
-from src.graph.builders import GraphSet
+from src.graph.graf_olusturucu import GraphSet
 from src.models import Academic
 
 

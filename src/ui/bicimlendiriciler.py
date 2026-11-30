@@ -5,7 +5,7 @@ Sorgu sonuçlarının ekrana nasıl yazılacağı burada tanımlanır; böylece
 QueryService saf veri döndürür, sunum ayrı kalır.
 """
 
-from src.analysis.queries import PathStep
+from analysis.sorgu_sinifi import PathStep
 from src.models import Academic
 
 

@@ -11,7 +11,7 @@ Aynı veriden 4 farklı grafı kuran oluşturucular.  (Ödev bölüm 3)
 
 from dataclasses import dataclass
 
-from src.graph.graph import Graph
+from src.graph.graf_sozlugu import Graph
 from src.models import Academic
 
 

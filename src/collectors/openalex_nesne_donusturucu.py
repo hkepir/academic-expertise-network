@@ -7,7 +7,7 @@ OpenAlex verisini Academic nesnelerine dönüştüren toplayıcı.
        ve çalışma alanlarını (topics / keywords) ekler.
 """
 
-from src.collectors.base_collector import BaseCollector
+from src.collectors.veriler_ortak_arayuz import BaseCollector
 from src.collectors.openalex_client import OpenAlexClient
 from src.models import Academic, University
 

@@ -28,7 +28,7 @@ Planlanan menü:
 
 from collections.abc import Callable
 
-from src.app import AppContext
+from src.uygulama_baglami import AppContext
 
 
 class CLIApp:

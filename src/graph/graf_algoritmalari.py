@@ -6,7 +6,7 @@ Temel graf algoritmaları (kendi Graph sınıfımız üzerinde, NetworkX KULLANM
     - connected_components  : Bağlantılı bileşenler (Ödev 4.2 / 4)
 """
 
-from src.graph.graph import Graph, NodeType
+from src.graph.graf_sozlugu import Graph, NodeType
 
 
 def bfs_shortest_path(graph: Graph, start: str, goal: str) -> list[str] | None:

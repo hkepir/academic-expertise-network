@@ -15,7 +15,7 @@ Tüm üniversiteler bitince:
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from src.collectors.openalex_collector import OpenAlexCollector
+from src.collectors.openalex_nesne_donusturucu import OpenAlexCollector
 from src.models import Academic, University
 
 

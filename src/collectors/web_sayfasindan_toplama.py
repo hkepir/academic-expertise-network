@@ -11,7 +11,7 @@ Yalnızca ad, unvan, birim ve anahtar kelimeler alınır. E-posta/telefon/fotoğ
 
 from abc import abstractmethod
 
-from src.collectors.base_collector import BaseCollector
+from src.collectors.veriler_ortak_arayuz import BaseCollector
 from src.models import Academic, University
 
 

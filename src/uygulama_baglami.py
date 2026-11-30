@@ -10,9 +10,9 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from src import config
-from src.analysis.queries import QueryService
-from src.data_layer.loader import LoadReport
-from src.graph.builders import GraphSet
+from src.analysis.sorgu_sinifi import QueryService
+from src.data_layer.veri_dogrulama import LoadReport
+from src.graph.graf_olusturucu import GraphSet
 from src.models import Academic
 
 
