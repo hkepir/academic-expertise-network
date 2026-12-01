@@ -6,10 +6,15 @@ normalizasyonu bu fonksiyonları kullanır.
 """
 
 
+import re
+import unicodedata
+
+_TR_MAP = str.maketrans({"ı": "i", "İ": "i", "I": "i"})
+
+
 def normalize_whitespace(text: str) -> str:
     """Baştaki/sondaki boşlukları siler, çoklu boşlukları teke indirir."""
-    # TODO
-    raise NotImplementedError
+    return re.sub(r"\s+", " ", text).strip()
 
 
 def to_search_key(text: str) -> str:
@@ -18,8 +23,10 @@ def to_search_key(text: str) -> str:
 
     Örn: "Ayşe YILMAZ" -> "ayse yilmaz"
     """
-    # TODO: unicodedata.normalize("NFKD", ...) + Türkçe özel eşlemeler
-    raise NotImplementedError
+    text = text.translate(_TR_MAP)
+    text = unicodedata.normalize("NFKD", text)
+    text = "".join(c for c in text if not unicodedata.combining(c))
+    return normalize_whitespace(text.casefold())
 
 
 def split_title_and_name(raw_name: str) -> tuple[str, str]:

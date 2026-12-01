@@ -8,6 +8,8 @@ OpenAlex topic yapısı zaten hiyerarşiktir: domain -> field -> subfield -> top
 
 from dataclasses import dataclass, field
 
+from src.utils.metin_isleme import to_search_key
+
 
 @dataclass
 class ResearchArea:
@@ -27,5 +29,12 @@ class ResearchArea:
 
     def matches(self, text: str) -> bool:
         """Verilen metin bu alanın adı veya eş anlamlısı mı?"""
-        # TODO
-        raise NotImplementedError
+        key = self._key(text)
+        if not key:
+            return False
+        return key == self._key(self.name) or key in {self._key(a) for a in self.aliases}
+
+    @staticmethod
+    def _key(text: str) -> str:
+        """Karşılaştırma anahtarı: küçük harf, aksansız, '-' ve '_' boşluk sayılır."""
+        return to_search_key(text.replace("-", " ").replace("_", " "))
