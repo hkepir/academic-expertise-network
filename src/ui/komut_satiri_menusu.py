@@ -34,7 +34,7 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING
 
 from src.models import Academic
-from src.ui.bicimlendiriciler import format_academic, print_error, print_header
+from src.ui.bicimlendiriciler import format_academic, format_path, format_table, print_error, print_header
 from src.utils.exceptions import EntityNotFoundError, ProjectError
 
 if TYPE_CHECKING:
@@ -150,18 +150,109 @@ class CLIApp:
     # ------------------------------------------------------------------ #
     # Menü işleyicileri (her biri QueryService'teki bir metodu çağırır)
     # ------------------------------------------------------------------ #
-    def handle_academics_in_area(self) -> None: raise NotImplementedError        # TODO
-    def handle_areas_of_academic(self) -> None: raise NotImplementedError        # TODO
-    def handle_academics_in_university(self) -> None: raise NotImplementedError  # TODO
-    def handle_shortest_path(self) -> None: raise NotImplementedError            # TODO
-    def handle_central_nodes(self) -> None: raise NotImplementedError            # TODO
-    def handle_components(self) -> None: raise NotImplementedError               # TODO
-    def handle_similar_academics(self) -> None: raise NotImplementedError        # TODO
-    def handle_university_top_areas(self) -> None: raise NotImplementedError     # TODO
-    def handle_similar_universities(self) -> None: raise NotImplementedError     # TODO
-    def handle_cross_university(self) -> None: raise NotImplementedError         # TODO
-    def handle_rare_areas(self) -> None: raise NotImplementedError               # TODO
-    def handle_advisor_recommendation(self) -> None: raise NotImplementedError   # TODO
+
+    # Menü 1-12 zorunlu sorgular
+    def handle_academics_in_area(self) -> None:
+        area = self._ask("Araştırma alanı")
+        results = self.context.queries.academics_in_area(area)
+        print_header(f"'{area}' Alanındaki Akademisyenler ({len(results)})")
+        # Academic.area_count henüz # TODO iken sorun çıkmaması için len(a.areas) kullanıldı
+        rows = [[a.name, a.title, a.university, len(a.areas)] for a in results]
+        print(format_table(["Ad", "Unvan", "Üniversite", "Alan Sayısı"], rows))
+
+    def handle_areas_of_academic(self) -> None:
+        acc = self._choose_academic("Akademisyen adı")
+        areas = self.context.queries.areas_of_academic(acc.name)
+        print_header(format_academic(acc))
+        rows = [[idx, area] for idx, area in enumerate(areas, start=1)]
+        print(format_table(["#", "Çalışma Alanı"], rows))
+
+    def handle_academics_in_university(self) -> None:
+        uni = self._ask("Üniversite adı")
+        results = self.context.queries.academics_in_university(uni)
+        print_header(f"{uni} Akademisyenleri ({len(results)})")
+        rows = [[a.name, a.title, a.department, ", ".join(sorted(a.areas))] for a in results]
+        print(format_table(["Ad", "Unvan", "Bölüm", "Alanlar"], rows))
+
+    def handle_shortest_path(self) -> None:
+        acc_a = self._choose_academic("1. akademisyen adı")
+        acc_b = self._choose_academic("2. akademisyen adı")
+        steps = self.context.queries.shortest_path(acc_a.name, acc_b.name)
+        print_header("En Kısa Bağlantı Yolu")
+        if not steps:
+            print("\nBu iki akademisyen arasında bağlantı yolu bulunamadı.")
+            return
+        print(f"\nMesafe ({len(steps) - 1} adım): {format_path(steps)}")
+
+    def handle_central_nodes(self) -> None:
+        top_n = self._ask_int("Kaç merkezi düğüm listelensin", default=10)
+        print_header(f"En Çok Alanda Çalışan İlk {top_n} Akademisyen")
+        acad_rows = [[a.name, a.university, deg] for a, deg in self.context.queries.central_academics(top_n)]
+        print(format_table(["Akademisyen", "Üniversite", "Alan Sayısı"], acad_rows))
+
+        print_header(f"En Popüler İlk {top_n} Alan")
+        area_rows = [[area, deg] for area, deg in self.context.queries.central_areas(top_n)]
+        print(format_table(["Alan", "Akademisyen Sayısı"], area_rows))
+
+    def handle_components(self) -> None:
+        summary = self.context.queries.component_summary()
+        print_header("Bağlantılı Bileşen Özeti")
+        rows = [[k, v] for k, v in summary.items()]  # Sözlük anahtarları değiştikçe dinamik basar
+        print(format_table(["Özellik", "Değer"], rows))
+
+    def handle_similar_academics(self) -> None:
+        acc = self._choose_academic("Akademisyen adı")
+        top_n = self._ask_int("Kaç benzer akademisyen gösterilsin", default=5)  # TODO: default=5 değeri nihai yapıya göre değiştirilecek
+        results = self.context.queries.similar_academics(acc.name, top_n=top_n)
+        print_header(f"{acc.name} İçin En Benzer {top_n} Akademisyen")
+        rows = [[other.name, other.university, f"{score:.3f}"] for other, score in results]
+        print(format_table(["Akademisyen", "Üniversite", "Jaccard Skoru"], rows))
+
+    def handle_university_top_areas(self) -> None:
+        uni = self._ask("Üniversite adı (tümü için boş bırakın)", allow_empty=True) or None
+        top_n = self._ask_int("Üniversite başına kaç alan gösterilsin", default=5)  # TODO: default=5 değeri nihai yapıya göre değiştirilecek
+        data = self.context.queries.university_top_areas(university=uni, top_n=top_n)
+        print_header("Üniversitelerin Güçlü Olduğu Alanlar")
+        rows = [[u, area, count] for u, items in data.items() for area, count in items]
+        print(format_table(["Üniversite", "Alan", "Akademisyen Sayısı"], rows))
+
+    def handle_similar_universities(self) -> None:
+        top_n = self._ask_int("Kaç üniversite çifti listelensin", default=10)
+        method = (self._ask("Benzerlik yöntemi (cosine/jaccard) [cosine]", allow_empty=True) or "cosine").lower()
+        if method not in ("cosine", "jaccard"):
+            print_error("Geçersiz yöntem. 'cosine' veya 'jaccard' girin.")
+            return
+        pairs = self.context.queries.similar_universities(top_n=top_n, method=method)
+        print_header(f"En Benzer Üniversite Çiftleri ({method})")
+        rows = [[u1, u2, f"{score:.3f}"] for u1, u2, score in pairs]
+        print(format_table(["1. Üniversite", "2. Üniversite", "Benzerlik"], rows))
+
+    def handle_cross_university(self) -> None:
+        top_n = self._ask_int("Kaç işbirliği çifti listelensin", default=10)
+        pairs = self.context.queries.cross_university_pairs(top_n=top_n)
+        print_header("Üniversiteler Arası İşbirliği Önerileri")
+        rows = [[format_academic(a), format_academic(b), f"{score:.3f}"] for a, b, score in pairs]
+        print(format_table(["1. Akademisyen", "2. Akademisyen", "Jaccard"], rows))
+
+    def handle_rare_areas(self) -> None:
+        max_uni = self._ask_int("En fazla kaç üniversitede çalışılsın", default=2)
+        items = self.context.queries.rare_areas(max_universities=max_uni)
+        print_header(f"Nadir Alanlar (≤ {max_uni} üniversite)")
+        rows = [[area, len(unis), ", ".join(unis)] for area, unis in items]
+        print(format_table(["Alan", "Üniversite Sayısı", "Üniversiteler"], rows))
+
+    def handle_advisor_recommendation(self) -> None:
+        interests = self._ask_list("İlgi alanlarınız (virgülle ayırın)")
+        uni = self._ask("Üniversite filtresi (tümü için boş bırakın)", allow_empty=True) or None
+        top_n = self._ask_int("Kaç danışman önerilsin", default=10)
+        results = self.context.queries.recommend_advisors(interests, university=uni, top_n=top_n)
+        print_header("Danışman Önerileri")
+        rows = [[a.name, a.university, f"{score:.3f}", ", ".join(sorted(a.areas))] for a, score in results]
+        print(format_table(["Akademisyen", "Üniversite", "Benzerlik", "Alanlar"], rows))
+
+    # ------------------------------------------------------------------ #
+    # Menü işleyicileri (13-16: Görselleştirme, performans, rapor, bonus)
+    # ------------------------------------------------------------------ #
     def handle_visualization(self) -> None: raise NotImplementedError            # TODO
     def handle_benchmark(self) -> None: raise NotImplementedError                # TODO
     def handle_report(self) -> None: raise NotImplementedError                   # TODO
