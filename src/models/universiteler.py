@@ -6,7 +6,7 @@ Scraper ayarları (CSS seçicileri vb.) da burada tutulur; böylece her ünivers
 için ayrı kod yazmak yerine yapılandırma ile tek bir genel scraper kullanılabilir.
 """
 
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 
 
 @dataclass
@@ -53,10 +53,16 @@ class University:
     @classmethod
     def from_dict(cls, data: dict) -> "University":
         """universities.json kaydından nesne oluşturur."""
-        # TODO
-        raise NotImplementedError
+        scraper = ScraperConfig(**(data.get("scraper") or {}))
+        return cls(
+            name=data["name"],
+            country=data.get("country", ""),
+            openalex_id=data.get("openalex_id"),
+            department_url=data.get("department_url"),
+            scraper=scraper,
+            aliases=list(data.get("aliases") or []),
+        )
 
     def to_dict(self) -> dict:
         """Sözlüğe dönüştürür."""
-        # TODO
-        raise NotImplementedError
+        return asdict(self)

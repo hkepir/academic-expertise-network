@@ -7,6 +7,8 @@ E-posta, telefon, fotoğraf vb. kişisel bilgiler KESİNLİKLE saklanmaz.
 
 from dataclasses import dataclass, field
 
+from src.utils.metin_isleme import normalize_whitespace
+
 
 @dataclass
 class Academic:
@@ -35,32 +37,51 @@ class Academic:
     @property
     def area_count(self) -> int:
         """Akademisyenin çalışma alanı sayısı."""
-        # TODO
-        raise NotImplementedError
+        return len(self.areas)
 
     def add_area(self, area: str) -> None:
         """Alan kümesine yeni bir (normalleştirilmiş) alan ekler."""
-        # TODO
-        raise NotImplementedError
+        area = normalize_whitespace(area or "")
+        if area:
+            self.areas.add(area)
 
     def to_dict(self) -> dict:
         """JSON'a yazılabilir sözlüğe dönüştürür (set -> sıralı liste)."""
-        # TODO
-        raise NotImplementedError
+        return {
+            "id": self.id,
+            "name": self.name,
+            "university": self.university,
+            "title": self.title,
+            "department": self.department,
+            "areas": sorted(self.areas),
+            "openalex_id": self.openalex_id,
+            "sources": list(self.sources),
+        }
 
     def to_csv_row(self, separator: str = ";") -> dict:
         """CSV satırına dönüştürür; alanlar `separator` ile birleştirilir."""
-        # TODO
-        raise NotImplementedError
+        row = self.to_dict()
+        row["areas"] = separator.join(sorted(self.areas))
+        row["sources"] = separator.join(self.sources)
+        row["openalex_id"] = self.openalex_id or ""
+        return row
 
     @classmethod
     def from_dict(cls, data: dict) -> "Academic":
         """JSON/CSV kaydından nesne oluşturur.
 
-        Not: Doğrulama src.data_layer.loader içinde yapılır; burası sadece dönüştürür.
+        Not: Doğrulama src.data_layer.veri_dogrulama içinde yapılır; burası sadece dönüştürür.
         """
-        # TODO
-        raise NotImplementedError
+        return cls(
+            id=str(data.get("id", "")),
+            name=data.get("name", ""),
+            university=data.get("university", ""),
+            title=data.get("title") or "",
+            department=data.get("department") or "",
+            areas=set(data.get("areas") or []),
+            openalex_id=data.get("openalex_id") or None,
+            sources=list(data.get("sources") or []),
+        )
 
     def __hash__(self) -> int:
         return hash(self.id)
