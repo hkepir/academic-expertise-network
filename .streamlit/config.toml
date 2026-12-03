@@ -1,0 +1,6 @@
+[theme]
+base = "dark"
+primaryColor = "#D8B4FE"               # Çok açık lila vurgu (butonlar, aktif sekmeler, seçimler)
+backgroundColor = "#0F1117"            # Ana koyu gri arka plan
+secondaryBackgroundColor = "#1A1D24"   # Kenar çubuğu ve kart/girdi arka planı
+textColor = "#F3F4F6"                  # Açık gri-beyaz ana metin

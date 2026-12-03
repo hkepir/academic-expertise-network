@@ -12,7 +12,7 @@ from pathlib import Path
 from src import sabitler
 from src.analysis.sorgu_sinifi import QueryService
 from src.data_layer.veri_dogrulama import LoadReport
-from src.graph.graf_sozlugu import GraphSet
+from src.graph.graf_olusturucu import GraphSet
 from src.models import Academic
 
 
