@@ -7,7 +7,7 @@ Kullanım (planlanan):
     python main.py collect      -> OpenAlex + web scraping ile veri toplar
     python main.py benchmark    -> Benzerlik hesaplama performans testini çalıştırır
     python main.py visualize    -> Genel ağ görsellerini üretir
-    python main.py gui          -> (Bonus) Streamlit arayüzünü başlatır
+    python main.py gui          -> Streamlit arayüzünü başlatır
 
 Bu dosya yalnızca argümanları ayrıştırır ve ilgili modüle yönlendirir;
 iş mantığı içermez.
@@ -74,8 +74,12 @@ def _run_collect(limit: int | None, use_web: bool) -> None:
         summary = pipeline.run(limit=limit)
         print_header("Veri Toplama Tamamlandı")
         print(f"Üniversite: {summary.university_count} | Akademisyen: {summary.academic_count} | Alan: {summary.area_count}")
+        if summary.failed_universities:
+            print(f"Başarısız: {', '.join(summary.failed_universities)}")
     finally:
         client.close()  # Hata oluşsa bile HTTP oturumunu temiz kapat
+    if summary.academic_count == 0:
+        sys.exit(1)  # Hiç veri yoksa komut başarısız sayılsın
 
 
 def _run_benchmark(data_path: Path, repeat: int) -> None:
