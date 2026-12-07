@@ -70,7 +70,8 @@ class DataCleaner:
         """Ad, unvan, üniversite ve alanları normalleştirir."""
         parsed_title, clean_name = split_title_and_name(academic.name)
         title = normalize_whitespace(academic.title or parsed_title)
-        if clean_name.isupper() or clean_name.islower():
+        # Soyadı BÜYÜK ("Ali ERKAN") veya tamamı küçük/büyük gelen isimleri standartlaştır
+        if clean_name.islower() or any(len(w) > 1 and w.isupper() for w in clean_name.split()):
             clean_name = _turkish_title(clean_name)
 
         return Academic(

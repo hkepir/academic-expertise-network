@@ -80,6 +80,15 @@ def test_split_title_and_name(raw_name, expected):
     assert split_title_and_name(raw_name) == expected
 
 
+def test_name_variants():
+    from src.collectors.openalex_nesne_donusturucu import _name_variants
+
+    # 3+ parçalı adlarda kısaltılmış biçimler de denenir, önce tam ad gelir
+    assert _name_variants("Begüm MUTLU BİLGE") == ["Begüm MUTLU BİLGE", "Begüm MUTLU", "Begüm BİLGE"]
+    # 2 parçalı adlar olduğu gibi kalır
+    assert _name_variants("Alican Akman") == ["Alican Akman"]
+
+
 def test_fuzzy_find():
     candidates = ["Ayşe Yılmaz", "Can Demir", "Elif Kaya", "Machine Learning", "Deep Learning"]
 

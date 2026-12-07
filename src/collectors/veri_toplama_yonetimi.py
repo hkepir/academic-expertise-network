@@ -64,6 +64,9 @@ class CollectionPipeline:
                 scraper = create_scraper(university)
                 try:
                     academics = scraper.collect(university)
+                except Exception as exc:
+                    # Web kazıma başarısız olursa üniversiteyi kaybetme, OpenAlex yedeğine düş
+                    logger.warning("%s web kazıma başarısız, OpenAlex yedeğine geçiliyor: %s", university.name, exc)
                 finally:
                     if hasattr(scraper, "close"): scraper.close()
                 for acc in academics:
@@ -102,7 +105,10 @@ class CollectionPipeline:
                 summary.failed_universities.append(uni.name)
 
         cleaner = DataCleaner(AreaNormalizer())
-        cleaned = cleaner.clean_all(all_raw)
+        # Araştırma alanı olmayanlar da (çoğu arş. gör.) veride kalsın: ad, unvan ve
+        # üniversite bilgisi yine değerli. Alan tabanlı hesaplar (Jaccard, ağ) boş
+        # alanlı kişileri zaten atlar: jaccard() iki küme de boşsa 0.0 döndürür.
+        cleaned = cleaner.clean_all(all_raw, drop_without_areas=False)
         if cleaned:
             save_all(cleaned, sabitler.ACADEMICS_JSON, sabitler.ACADEMICS_CSV)
         else:

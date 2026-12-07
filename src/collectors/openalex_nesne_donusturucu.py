@@ -35,6 +35,39 @@ def _is_cs_author(author: dict) -> bool:
     return sum(1 for t in topics[:3] if _is_cs_topic(t)) >= 2
 
 
+def _name_variants(name: str) -> list[str]:
+    """Kurum filtreli aramada sırayla denenecek ad biçimleri (önce tam ad).
+
+    Web'deki ad OpenAlex'tekinden uzun olabilir (evlilik soyadı, ikinci ad).
+    Örnek: web'de "Begüm MUTLU BİLGE", OpenAlex'te "Begüm Mutlu".
+    OpenAlex araması adın tüm parçalarını aradığı için tam adla bulunamıyor.
+    """
+    tokens = name.split()
+    variants = [name]
+    if len(tokens) >= 3:
+        variants.append(" ".join(tokens[:-1]))        # son parçayı at  -> "Begüm MUTLU"
+        variants.append(f"{tokens[0]} {tokens[-1]}")  # ortayı at       -> "Begüm BİLGE"
+    return list(dict.fromkeys(variants))  # sırayı koruyarak tekrarları sil
+
+
+def _name_score(target_key: str, cand: dict) -> float:
+    """Hedef ad ile adayın tüm ad yazımları arasındaki en yüksek benzerlik (0-1).
+
+    best_match içindeki hesaplamanın aynısı; iki yerde kullanılabilsin diye ayrıldı.
+    Puan = %60 harf dizisi benzerliği + %40 ortak kelime oranı.
+    """
+    target_tokens = set(target_key.split())
+    names = [cand.get("display_name", "")] + list(cand.get("display_name_alternatives") or [])
+    score = 0.0
+    for raw_name in names:
+        cand_key = to_search_key(raw_name)
+        if not cand_key: continue
+        seq_ratio = difflib.SequenceMatcher(None, target_key, cand_key).ratio()
+        token_overlap = len(target_tokens & set(cand_key.split())) / max(len(target_tokens), 1)
+        score = max(score, 0.6 * seq_ratio + 0.4 * token_overlap)
+    return score
+
+
 class OpenAlexCollector(BaseCollector):
     """OpenAlex tabanlı akademisyen toplayıcı."""
 
@@ -57,18 +90,32 @@ class OpenAlexCollector(BaseCollector):
             return []
 
         academics: list[Academic] = []
-        for author in self.client.get_authors_by_institution(university.openalex_id, max_results=self.max_authors):
-            if not _is_cs_author(author): continue  # Birincil alanı CS olmayan diğer bölüm hocalarını ele
-            academic = self.author_to_academic(author, university)
-            if academic.areas: academics.append(academic)
+        for min_works in (10, 0):  # Yeni kurulan üniversitelerde >10 yayınlı yazar çıkmazsa 0 ile tekrar dene
+            for author in self.client.get_authors_by_institution(
+                university.openalex_id, max_results=self.max_authors, min_works=min_works
+            ):
+                if not _is_cs_author(author): continue  # Birincil alanı CS olmayan diğer bölüm hocalarını ele
+                academic = self.author_to_academic(author, university)
+                if academic.areas: academics.append(academic)
+            if academics: break
 
         logger.info("%s: OpenAlex üzerinden %d CS akademisyeni toplandı.", university.name, len(academics))
         return academics
 
     def enrich(self, academic: Academic, university: University) -> Academic:
-        """Web'den gelen akademisyeni OpenAlex'te arar, eşleşirse alanlarını ekler."""
-        candidates = self.client.search_author(academic.name, university.openalex_id)
-        matched = self.best_match(academic, candidates)
+        """Web'den gelen akademisyeni OpenAlex'te arar, eşleşirse alanlarını ekler.
+
+        Arama sırası (ilk eşleşmede durur):
+          1. Ad biçimleri + bu üniversite filtresi (asıl yol; önce tam ad, sonra kısaltılmışı)
+          2. Tam ad, kurum filtresi olmadan, sıkı koşullarla (OpenAlex'te kurumu eski görünenler)
+        """
+        matched = None
+        for query in _name_variants(academic.name):
+            candidates = self.client.search_author(query, university.openalex_id)
+            matched = self.best_match(academic, candidates)  # her zaman TAM adla karşılaştırılır
+            if matched: break
+        if not matched:
+            matched = self._match_without_institution(academic)
         if not matched: return academic
 
         for area in self.extract_areas(matched): academic.add_area(area)
@@ -111,31 +158,34 @@ class OpenAlexCollector(BaseCollector):
                 if concept.get("display_name"): areas.add(concept["display_name"].strip())
         return areas
 
-    def best_match(self, academic: Academic, candidates: list[dict]) -> dict | None:
-        """Aday OpenAlex yazarları arasından ad + kurum benzerliğine göre en iyisini seçer.
+    def _match_without_institution(self, academic: Academic) -> dict | None:
+        """Kurum filtresi olmadan arar; sadece tek ve kesin bir aday varsa kabul eder.
 
-        Yanlış eşleşmeleri önlemek için eşik değerinin altındaki adaylar reddedilir.
+        Neden: OpenAlex kurumu kişinin son makalesinden öğrenir. Bölüme yeni gelen
+        hoca (ör. Alican Akman) hâlâ eski kurumuyla (Imperial College) görünür.
+        Risk: başka biriyle eşleşmek. Örneğin "Tanrıöver" araması Cerrahpaşa'daki
+        bir hekimi getirdi. Bu yüzden üç koşul birlikte aranır:
+          - ad benzerliği >= 0.9 (normal eşik 0.65)
+          - adayın ana alanı Computer Science (_is_cs_author)
+          - bu koşulları sağlayan TEK aday olmalı; birden fazlaysa belirsizdir, eşleştirme yapılmaz
         """
-        # to_search_key ile Türkçe karakterleri sadeleştirir; ana ad ve alternatif yazımları karşılaştırır
+        target_key = to_search_key(academic.name)
+        strong = [
+            cand for cand in self.client.search_author(academic.name)  # kurum filtresi yok
+            if _is_cs_author(cand) and _name_score(target_key, cand) >= 0.9
+        ]
+        if len(strong) != 1: return None
+        institutions = ", ".join(i.get("display_name", "") for i in strong[0].get("last_known_institutions") or [])
+        logger.info("%s kurum filtresi olmadan eşleşti (OpenAlex'teki kurum: %s)", academic.name, institutions)
+        return strong[0]
+
+    def best_match(self, academic: Academic, candidates: list[dict], threshold: float = 0.65) -> dict | None:
+        """Adaylar arasından adı en çok benzeyeni seçer; eşiğin altındakini reddeder.
+
+        Ad karşılaştırması to_search_key ile Türkçe karakterler sadeleştirilerek yapılır
+        (_name_score). 0.65 altındaki zayıf eşleşmeler yanlış kişi riski nedeniyle reddedilir.
+        """
         target_key = to_search_key(academic.name)
         if not target_key or not candidates: return None
-        target_tokens = set(target_key.split())
-
-        best_candidate: dict | None = None
-        best_score = 0.0
-
-        for cand in candidates:
-            names = [cand.get("display_name", "")] + list(cand.get("display_name_alternatives") or [])
-            score = 0.0
-            for raw_name in names:
-                cand_key = to_search_key(raw_name)
-                if not cand_key: continue
-                seq_ratio = difflib.SequenceMatcher(None, target_key, cand_key).ratio()
-                cand_tokens = set(cand_key.split())
-                token_overlap = len(target_tokens & cand_tokens) / max(len(target_tokens), 1)
-                score = max(score, 0.6 * seq_ratio + 0.4 * token_overlap)
-
-            if score > best_score:
-                best_score, best_candidate = score, cand
-
-        return best_candidate if best_score >= 0.65 else None  # 0.65 altındaki zayıf eşleşmeleri reddet
+        best_score, best_candidate = max(((_name_score(target_key, c), c) for c in candidates), key=lambda x: x[0])
+        return best_candidate if best_score >= threshold else None
