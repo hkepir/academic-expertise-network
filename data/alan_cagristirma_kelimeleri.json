@@ -1,9 +1,146 @@
 {
   "_aciklama": "Anahtar: standart alan adı, değer: eş anlamlı/yazım varyasyonları (küçük harf). AreaNormalizer kullanır.",
-  "Machine Learning": ["ml", "machine-learning", "makine öğrenmesi", "makine öğrenimi"],
-  "Deep Learning": ["dl", "deep-learning", "derin öğrenme"],
-  "Artificial Intelligence": ["ai", "yapay zeka", "yapay zekâ"],
-  "Computer Vision": ["cv", "bilgisayarlı görü", "görüntü işleme ve anlama"],
-  "Natural Language Processing": ["nlp", "doğal dil işleme"],
-  "Robotics": ["robotik"]
+  "Artificial Intelligence": [
+    "ai", "yapay zeka", "yapay zekâ", "y apay zeka", "artificial intelligence applications",
+    "finansal yapay zeka", "ai applications in finance", "medical ai", "multi-modal ai"
+  ],
+  "Machine Learning": [
+    "ml", "machine-learning", "makine öğrenmesi", "makine öğrenimi",
+    "machine learning and data classification", "multimodal machine learning applications",
+    "distributed machine learning", "machine learning and elm"
+  ],
+  "Deep Learning": [
+    "dl", "deep-learning", "derin öğrenme", "görüntü/video işleme ve derin öğrenme",
+    "domain adaptation and few-shot learning", "graph neural networks", "gnn"
+  ],
+  "Neural Networks": [
+    "ann", "yapay sinir ağları", "artificial neural networks", "artificial neural network",
+    "neural networks and applications", "advanced neural network applications",
+    "neural networks and reservoir computing"
+  ],
+  "Computer Vision": [
+    "cv", "bilgisayarlı görü", "bilgisayarla görü", "görüntü işleme ve anlama",
+    "computer vision and pattern recognition", "advanced vision and imaging",
+    "pattern recognition", "örüntü tanıma", "image and object detection techniques"
+  ],
+  "Image Processing": [
+    "görüntü işleme", "video işleme", "image/video processing",
+    "digital image processing techniques", "advanced image processing techniques",
+    "image enhancement techniques", "medical image segmentation techniques"
+  ],
+  "Natural Language Processing": [
+    "nlp", "doğal dil işleme", "natural language processing techniques",
+    "advanced text analysis techniques", "text and document classification technologies",
+    "llms and rag systems", "llm"
+  ],
+  "Sentiment Analysis": [
+    "duygu analizi", "sentiment analysis and opinion mining", "opinion mining"
+  ],
+  "Speech Processing": [
+    "konuşma işleme", "konuşma tanıma", "ses işleme", "speech and audio processing",
+    "speech recognition and synthesis", "speech and dialogue systems", "music and audio processing"
+  ],
+  "Robotics": [
+    "robotik", "robot", "robotics and sensor-based localization", "reinforcement learning in robotics"
+  ],
+  "Computer Networks": [
+    "bilgisayar ağları", "ağlar", "computer network", "computer networks and communications",
+    "multimedya ve ağlar", "wireless networks and protocols", "network design",
+    "network traffic and congestion control", "software-defined networks and 5g", "sdn"
+  ],
+  "Wireless Sensor Networks": [
+    "wsn", "kablosuz algılayıcı ağlar", "energy efficient wireless sensor networks",
+    "mobile ad hoc networks", "manet", "distributed sensor networks and detection algorithms"
+  ],
+  "Network Security": [
+    "ağ güvenliği", "network security and intrusion detection", "security in wireless sensor networks",
+    "network and commuication security", "virtual network security", "intrusion detection"
+  ],
+  "Cybersecurity": [
+    "siber güvenlik", "bilgi güvenliği", "cyber security", "information security",
+    "information and cyber security", "computer security and risk management",
+    "security and verification in computing", "web application security vulnerabilities",
+    "advanced malware detection techniques", "spam and phishing detection"
+  ],
+  "Cryptography": [
+    "kriptografi", "şifreleme", "cryptography and data security",
+    "cryptographic implementations and security", "block encryption", "multi-secure computation"
+  ],
+  "Software Engineering": [
+    "se", "yazılım mühendisliği", "yazılım müh", "yazılım projeleri yönetimi",
+    "software engineering research", "software engineering techniques and practices",
+    "advanced software engineering methodologies", "model-driven software engineering techniques",
+    "software testing and debugging techniques", "software reliability and analysis research",
+    "software", "yazılım"
+  ],
+  "Data Mining": [
+    "veri madenciliği", "data mining algorithms and applications",
+    "data mining and machine learning applications", "advanced clustering algorithms research"
+  ],
+  "Data Science": [
+    "veri bilimi", "büyük veri", "big data", "big data analytics"
+  ],
+  "Data Engineering": [
+    "veri mühendisliği", "veri müh", "data quality and management", "data pre-processing"
+  ],
+  "Databases": [
+    "db", "dbms", "veritabanı", "veritabanı sistemleri", "veri tabanı",
+    "database systems", "advanced database systems and queries"
+  ],
+  "Recommender Systems": [
+    "öneri sistemleri", "tavsiye sistemleri", "recommender systems and techniques"
+  ],
+  "Cloud Computing": [
+    "bulut bilişim", "cloud", "cloud computing and resource management",
+    "cloud security", "cloud data security solutions"
+  ],
+  "Internet of Things": [
+    "iot", "nesnelerin interneti", "iot and edge/fog computing", "edge computing", "fog computing"
+  ],
+  "Parallel and Distributed Computing": [
+    "paralel programlama", "paralel hesaplama", "dağıtık sistemler", "yüksek başarımlı hesaplama",
+    "hpc", "gpgpu", "distributed computing", "parallel computing",
+    "distributed and parallel computing systems", "parallel computing and optimization techniques",
+    "distributed systems and fault tolerance"
+  ],
+  "Computer Architecture": [
+    "bilgisayar mimarisi", "bi lgisayar mimarisi", "donanım", "hardware and architecture",
+    "sayısal donanım tasarlama", "çip/fpga tasarımı", "fpga", "hardware acceleration", "hardware security"
+  ],
+  "Embedded Systems": [
+    "gömülü sistemler", "embedded systems design techniques", "real-time systems scheduling"
+  ],
+  "Computer Graphics": [
+    "bilgisayar grafiği", "bilgisayar grafikleri", "computer graphics and visualization techniques",
+    "computer graphics and computer-aided design", "3d shape modeling and analysis"
+  ],
+  "Virtual and Augmented Reality": [
+    "vr", "ar", "xr", "sanal gerçeklik", "artırılmış gerçeklik",
+    "virtual reality applications and impacts", "augmented reality applications"
+  ],
+  "Human-Computer Interaction": [
+    "hci", "ibe", "insan bilgisayar etkileşimi", "insan-bilgisayar etkileşimi",
+    "usability and user interface design", "etkileşimli akıllı sistemler"
+  ],
+  "Algorithms": [
+    "algoritmalar", "algoritma analizi", "algorithm design and analysis",
+    "approximation algorithms", "computational theory and mathematics", "hesaplamalı bilim ve müh"
+  ],
+  "Graph Theory": [
+    "çizge kuramı", "graf teorisi", "graph", "graph theory and algorithms",
+    "advanced graph theory research", "complexity and algorithms in graphs", "network science"
+  ],
+  "Optimization": [
+    "optimizasyon", "metaheuristic optimization algorithms research",
+    "optimization algorithms", "constraint satisfaction and optimization", "operations research"
+  ],
+  "Bioinformatics": [
+    "biyoenformatik", "hesaplamalı biyoloji", "computational biology"
+  ],
+  "Blockchain": [
+    "blokzincir", "blok zinciri", "blockchain technology applications and security"
+  ],
+  "Time Series Analysis": [
+    "zaman serisi", "zaman serisi analizi", "time series analysis and forecasting"
+  ]
 }
