@@ -8,6 +8,7 @@ OpenAlex verisini Academic nesnelerine dönüştüren toplayıcı.
 """
 
 import difflib
+import re
 
 from src import sabitler
 from src.collectors.openalex_client import OpenAlexClient
@@ -35,19 +36,39 @@ def _is_cs_author(author: dict) -> bool:
     return sum(1 for t in topics[:3] if _is_cs_topic(t)) >= 2
 
 
-def _name_variants(name: str) -> list[str]:
-    """Kurum filtreli aramada sırayla denenecek ad biçimleri (önce tam ad).
+# Web kadrolarında ismin başında kalabilen Almanca/akademik derece kısaltmaları ve yabancı kelime kalıbı
+_DEGREE_PREFIX_RE = re.compile(
+    r"^(?:(?:dr\.?-?ing\.?|ing\.?|m\.?sc\.?|b\.?sc\.?|ph\.?d\.?)\s+)+",
+    re.IGNORECASE,
+)
+_FOREIGN_NAME_RE = re.compile(r"(?:[wxq]|ch|sch|th|ei)", re.IGNORECASE)
 
-    Web'deki ad OpenAlex'tekinden uzun olabilir (evlilik soyadı, ikinci ad).
-    Örnek: web'de "Begüm MUTLU BİLGE", OpenAlex'te "Begüm Mutlu".
-    OpenAlex araması adın tüm parçalarını aradığı için tam adla bulunamıyor.
+
+def _name_variants(name: str) -> list[str]:
+    """OpenAlex aramasında sırayla denenecek ad biçimleri (önce tam ad, sonra sadeleştirilmiş varyantlar).
+
+    Kapsanan durumlar:
+      - Evlilik soyadı / çift ad: "Ayşe Tosun Kühn" -> "Ayşe Tosun", "Ayşe Kühn"
+      - Tek harfli ön ad kısaltması: "F. Serhan Daniş" -> "Serhan Daniş"
+      - Almanca unvan/derece kalıntısı: "Ing. Christian Braune" -> "Christian Braune"
+      - Yabancı soyadında Türkçe 'ı' dönüşümü: "Peter Steınınger" -> "Peter Steininger"
     """
-    tokens = name.split()
-    variants = [name]
-    if len(tokens) >= 3:
-        variants.append(" ".join(tokens[:-1]))        # son parçayı at  -> "Begüm MUTLU"
-        variants.append(f"{tokens[0]} {tokens[-1]}")  # ortayı at       -> "Begüm BİLGE"
-    return list(dict.fromkeys(variants))  # sırayı koruyarak tekrarları sil
+    # 1. Derece ön ekini ("Ing.", "MSc") ve yabancı kelimelerdeki hatalı 'ı' harfini temizle
+    stripped = _DEGREE_PREFIX_RE.sub("", name).strip() or name
+    fixed = " ".join(
+        w.replace("ı", "i") if _FOREIGN_NAME_RE.search(w.replace("ı", "i")) else w
+        for w in stripped.split()
+    )
+    # 2. Tek harfli kısaltmaları ("F.", "Z.") çıkararak yalın ad oluştur
+    no_initials = " ".join(t for t in fixed.split() if len(t.rstrip(".")) > 1) or fixed
+
+    variants: list[str] = [name, fixed, no_initials]
+    for base in (fixed, no_initials):
+        tokens = base.split()
+        if len(tokens) >= 3:
+            variants.append(" ".join(tokens[:-1]))        # son parçayı at  -> "Ayşe Tosun"
+            variants.append(f"{tokens[0]} {tokens[-1]}")  # ortayı at       -> "Begüm Bilge"
+    return list(dict.fromkeys(v.strip() for v in variants if v.strip()))
 
 
 def _name_score(target_key: str, cand: dict) -> float:
@@ -106,19 +127,36 @@ class OpenAlexCollector(BaseCollector):
         """Web'den gelen akademisyeni OpenAlex'te arar, eşleşirse alanlarını ekler.
 
         Arama sırası (ilk eşleşmede durur):
-          1. Ad biçimleri + bu üniversite filtresi (asıl yol; önce tam ad, sonra kısaltılmışı)
-          2. Tam ad, kurum filtresi olmadan, sıkı koşullarla (OpenAlex'te kurumu eski görünenler)
+          1. Ad varyantları + son kurum filtresi (`last_known_institutions.id`)
+          2. Ad varyantları + geçmiş kurum geçmişi filtresi (`affiliations.institution.id`)
+          3. Ad varyantları + kurum filtresi olmadan sıkı CS eşleşmesi (yurt dışından yeni gelenler için)
         """
         matched = None
-        for query in _name_variants(academic.name):
-            candidates = self.client.search_author(query, university.openalex_id)
-            matched = self.best_match(academic, candidates)  # her zaman TAM adla karşılaştırılır
-            if matched: break
+        variants = _name_variants(academic.name)
+
+        # 1. Aşama: Son yayındaki kurum filtresiyle ara
+        if university.openalex_id:
+            for query in variants:
+                candidates = self.client.search_author(query, university.openalex_id, use_affiliations=False)
+                matched = self.best_match(academic, candidates)
+                if matched: break
+
+        # 2. Aşama: Son yayında TÜBİTAK / misafir kurum görünen kadrolu hocalar için geçmiş kurumlarında ara
+        if not matched and university.openalex_id:
+            for query in variants:
+                candidates = self.client.search_author(query, university.openalex_id, use_affiliations=True)
+                matched = self.best_match(academic, candidates)
+                if matched: break
+
+        # 3. Aşama: Üniversiteye yeni katılmış (OpenAlex'te henüz eski kurumu görünen) hocalar için kurumsuz sıkı arama
         if not matched:
             matched = self._match_without_institution(academic)
         if not matched: return academic
 
-        for area in self.extract_areas(matched): academic.add_area(area)
+        # Web kadrosundan Bilgisayar Mühendisliği hocası olduğu doğrulandığı için, CS konusu boş dönerse
+        # disiplinlerarası konuları da (Donanım/Mühendislik, Matematik/Optimizasyon, Biyoenformatik) kabul et.
+        for area in self.extract_areas(matched, allow_non_cs_fallback=True):
+            academic.add_area(area)
         oa_id = str(matched.get("id", "")).rsplit("/", 1)[-1]
         if oa_id: academic.openalex_id = oa_id
         if self.source_name not in academic.sources: academic.sources.append(self.source_name)
@@ -137,20 +175,31 @@ class OpenAlexCollector(BaseCollector):
             sources=[self.source_name],
         )
 
-    def extract_areas(self, author: dict) -> set[str]:
+    def extract_areas(self, author: dict, allow_non_cs_fallback: bool = False) -> set[str]:
         """Yazar JSON'undan çalışma alanlarını çıkarır.
 
         Kaynaklar (öncelik sırasıyla):
             - author["topics"][*]["display_name"]  (+ subfield / field bilgisi)
+            - (enrich yedeği) resmi bölüm kadrosundaki disiplinlerarası hocalar için CS dışı konular
             - author["x_concepts"]                 (eski, yedek olarak)
         """
         areas: set[str] = set()
-        # Yalnızca CS (fields/17) konularının başlığını (display_name) ve alt alanını (subfield) çıkarır
-        for topic in (author.get("topics") or [])[: self.max_topics]:
+        topics = (author.get("topics") or [])[: self.max_topics]
+
+        # Öncelikle CS (fields/17) konularının başlığını (display_name) ve alt alanını (subfield) çıkarır
+        for topic in topics:
             if not _is_cs_topic(topic): continue
             if topic.get("display_name"): areas.add(topic["display_name"].strip())
             subfield = (topic.get("subfield") or {}).get("display_name", "").strip()
             if subfield: areas.add(subfield)
+
+        # Resmi bölüm web sayfasından gelen bir hocanın konuları Engineering/Mathematics/Bioinformatics
+        # altında sınıflanmışsa alanları tamamen boş kalmasın diye ilk konularını yedek olarak al
+        if not areas and allow_non_cs_fallback:
+            for topic in topics[:5]:
+                if topic.get("display_name"): areas.add(topic["display_name"].strip())
+                subfield = (topic.get("subfield") or {}).get("display_name", "").strip()
+                if subfield: areas.add(subfield)
 
         # topics boşsa yedek olarak eski x_concepts alanına bakar
         if not areas:
@@ -159,25 +208,41 @@ class OpenAlexCollector(BaseCollector):
         return areas
 
     def _match_without_institution(self, academic: Academic) -> dict | None:
-        """Kurum filtresi olmadan arar; sadece tek ve kesin bir aday varsa kabul eder.
+        """Kurum filtresi olmadan ad varyantlarıyla arar; sadece tek ve kesin CS adayı varsa kabul eder.
 
         Neden: OpenAlex kurumu kişinin son makalesinden öğrenir. Bölüme yeni gelen
-        hoca (ör. Alican Akman) hâlâ eski kurumuyla (Imperial College) görünür.
-        Risk: başka biriyle eşleşmek. Örneğin "Tanrıöver" araması Cerrahpaşa'daki
-        bir hekimi getirdi. Bu yüzden üç koşul birlikte aranır:
-          - ad benzerliği >= 0.9 (normal eşik 0.65)
+        hoca (ör. Mohammad Mahmoody, Alican Akman) hâlâ eski kurumuyla görünür.
+        Yanlış kişi riskini önlemek için üç koşul birlikte aranır:
+          - sorgulanan varyant veya tam adla benzerlik >= 0.90
           - adayın ana alanı Computer Science (_is_cs_author)
-          - bu koşulları sağlayan TEK aday olmalı; birden fazlaysa belirsizdir, eşleştirme yapılmaz
+          - bu koşulları sağlayan TEK aday olmalı (birden fazlaysa belirsizdir, reddedilir)
         """
-        target_key = to_search_key(academic.name)
-        strong = [
-            cand for cand in self.client.search_author(academic.name)  # kurum filtresi yok
-            if _is_cs_author(cand) and _name_score(target_key, cand) >= 0.9
-        ]
-        if len(strong) != 1: return None
-        institutions = ", ".join(i.get("display_name", "") for i in strong[0].get("last_known_institutions") or [])
-        logger.info("%s kurum filtresi olmadan eşleşti (OpenAlex'teki kurum: %s)", academic.name, institutions)
-        return strong[0]
+        full_key = to_search_key(academic.name)
+        for query in _name_variants(academic.name):
+            query_key = to_search_key(query)
+            if len(query_key.split()) < 2:
+                continue  # Tek kelimelik sorgular kurumsuz aramada çok belirsiz olur
+            seen_ids: set[str] = set()
+            strong: list[dict] = []
+            for cand in self.client.search_author(query):
+                cid = str(cand.get("id", ""))
+                if not cid or cid in seen_ids:
+                    continue
+                seen_ids.add(cid)
+                score = max(_name_score(full_key, cand), _name_score(query_key, cand))
+                if _is_cs_author(cand) and score >= 0.9:
+                    strong.append(cand)
+            if len(strong) == 1:
+                institutions = ", ".join(
+                    i.get("display_name", "") for i in strong[0].get("last_known_institutions") or []
+                )
+                logger.info(
+                    "%s kurum filtresi olmadan eşleşti (OpenAlex'teki kurum: %s)",
+                    academic.name,
+                    institutions,
+                )
+                return strong[0]
+        return None
 
     def best_match(self, academic: Academic, candidates: list[dict], threshold: float = 0.65) -> dict | None:
         """Adaylar arasından adı en çok benzeyeni seçer; eşiğin altındakini reddeder.

@@ -8,17 +8,32 @@ Veri temizleme ve normalizasyon.  (Değerlendirme: "normalizasyon kalitesi")
 """
 
 import json
+import re
 from pathlib import Path
 
 from src import sabitler
 from src.models import Academic
 from src.utils.metin_isleme import normalize_whitespace, split_title_and_name, to_search_key
 
+# Türkçe ses uyumunda bulunmayan yabancı harf/hece kalıpları (Steininger, Meinel, Wilde, Smith vb.)
+# Bu kelimelerde büyük 'I' harfi noktasız 'ı' yerine 'i' olarak küçültülmelidir.
+_FOREIGN_WORD_RE = re.compile(r"(?:[wxq]|ch|sch|th|ei)", re.IGNORECASE)
+
+# split_title_and_name sonrası ismin başında kalabilen Almanca/akademik derece ön ekleri (ör. "Dr.-Ing." -> "Ing.")
+_EXTRA_PREFIX_RE = re.compile(
+    r"^(?:(?:dr\.?-?ing\.?|ing\.?|m\.?sc\.?|b\.?sc\.?|ph\.?d\.?)\s+)+",
+    re.IGNORECASE,
+)
+
 
 def _turkish_title(text: str) -> str:
-    """Tamamı BÜYÜK veya küçük harfli Türkçe isimleri 'Ayşe Yılmaz' biçimine çevirir."""
+    """Tamamı BÜYÜK veya küçük harfli Türkçe/yabancı isimleri standart 'Ad Soyad' biçimine çevirir."""
     words = []
     for w in text.split():
+        # Yabancı kökenli soyadlarında (STEININGER -> Steininger) I -> ı dönüşümünü engelle
+        if _FOREIGN_WORD_RE.search(w):
+            words.append(w[0].upper() + w[1:].replace("İ", "i").lower())
+            continue
         first = "İ" if w[0] in ("i", "İ") else ("I" if w[0] in ("ı", "I") else w[0].upper())
         rest = w[1:].replace("İ", "i").replace("I", "ı").lower()
         words.append(first + rest)
@@ -69,10 +84,17 @@ class DataCleaner:
     def clean_academic(self, academic: Academic) -> Academic:
         """Ad, unvan, üniversite ve alanları normalleştirir."""
         parsed_title, clean_name = split_title_and_name(academic.name)
+        # "Dr.-Ing. Christian Braune" veya "MSc Adam ..." gibi kayıtlarda ismin başında kalan ön eki sil
+        clean_name = normalize_whitespace(_EXTRA_PREFIX_RE.sub("", clean_name))
         title = normalize_whitespace(academic.title or parsed_title)
         # Soyadı BÜYÜK ("Ali ERKAN") veya tamamı küçük/büyük gelen isimleri standartlaştır
         if clean_name.islower() or any(len(w) > 1 and w.isupper() for w in clean_name.split()):
             clean_name = _turkish_title(clean_name)
+        # Daha önce "Steınınger / Meınel / Wılde" şeklinde kaydedilmiş yabancı adlardaki 'ı' harfini düzelt
+        clean_name = " ".join(
+            w.replace("ı", "i") if _FOREIGN_WORD_RE.search(w.replace("ı", "i")) else w
+            for w in clean_name.split()
+        )
 
         return Academic(
             id=academic.openalex_id or academic.id,

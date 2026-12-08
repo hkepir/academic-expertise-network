@@ -148,12 +148,27 @@ class OpenAlexClient:
         params = {"filter": ",".join(filters), "sort": "cited_by_count:desc"}
         yield from self.paginate("authors", params, max_results=max_results)
 
-    def search_author(self, name: str, institution_id: str | None = None) -> list[dict]:
-        """Ad (+ kurum) ile yazar arar. Web'den gelen hocayı OpenAlex'te bulmak için."""
+    def search_author(
+        self,
+        name: str,
+        institution_id: str | None = None,
+        use_affiliations: bool = False,
+    ) -> list[dict]:
+        """Ad (+ kurum) ile yazar arar. Web'den gelen hocayı OpenAlex'te bulmak için.
+
+        Args:
+            name: Aranacak akademisyen adı.
+            institution_id: OpenAlex kurum kimliği (ör. "I48912391").
+            use_affiliations: False ise yalnızca son yayındaki kuruma (`last_known_institutions.id`),
+                True ise yazarın tüm yayın geçmişindeki kurumlara (`affiliations.institution.id`) bakar.
+        """
         params: dict[str, str] = {"search": name}
         if institution_id:
             clean_inst = institution_id.rsplit("/", 1)[-1]
-            params["filter"] = f"last_known_institutions.id:{clean_inst}"
+            # Son makalesinde TÜBİTAK veya ziyaretçi kurum görünen kadrolu hocaları kaçırmamak için
+            # ikinci aşamada affiliations.institution.id filtresi kullanılır.
+            inst_field = "affiliations.institution.id" if use_affiliations else "last_known_institutions.id"
+            params["filter"] = f"{inst_field}:{clean_inst}"
         return self._get("authors", params).get("results") or []
 
     def get_author(self, author_id: str) -> dict:

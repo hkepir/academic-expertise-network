@@ -105,10 +105,10 @@ class CollectionPipeline:
                 summary.failed_universities.append(uni.name)
 
         cleaner = DataCleaner(AreaNormalizer())
-        # Araştırma alanı olmayanlar da (çoğu arş. gör.) veride kalsın: ad, unvan ve
-        # üniversite bilgisi yine değerli. Alan tabanlı hesaplar (Jaccard, ağ) boş
-        # alanlı kişileri zaten atlar: jaccard() iki küme de boşsa 0.0 döndürür.
-        cleaned = cleaner.clean_all(all_raw, drop_without_areas=False)
+        # Ham kadro (yayını olmayan Arş. Gör. dahil) data/raw/<universite>.json altında zaten saklanıyor.
+        # İşlenmiş analiz/graf verisinde (academics.json / academics.csv) bağlantısız (0 kenarlı) kopuk
+        # düğüm ve boş alan uyarısı oluşmaması için alanı olmayan kayıtları eliyoruz.
+        cleaned = cleaner.clean_all(all_raw, drop_without_areas=True)
         if cleaned:
             save_all(cleaned, sabitler.ACADEMICS_JSON, sabitler.ACADEMICS_CSV)
         else:
