@@ -42,9 +42,10 @@ class CollectionSummary:
 class CollectionPipeline:
     """Veri toplama sürecinin orkestratörü."""
 
-    def __init__(self, openalex: OpenAlexCollector, use_web: bool = True) -> None:
+    def __init__(self, openalex: OpenAlexCollector, use_web: bool = True, resume: bool = False) -> None:
         self.openalex = openalex
         self.use_web = use_web
+        self.resume = resume
 
     def load_universities(self, path: Path) -> list[University]:
         """data/universities.json dosyasını okur."""
@@ -57,6 +58,13 @@ class CollectionPipeline:
 
     def collect_university(self, university: University) -> list[Academic]:
         """Tek bir üniversite için adım 1-3'ü uygular. Hata olursa loglar, boş liste döner."""
+        raw_path = sabitler.RAW_DATA_DIR / f"{slugify(university.name)}.json"
+        if self.resume and raw_path.exists():
+            cached = [Academic.from_dict(d) for d in json.loads(raw_path.read_text(encoding="utf-8"))]
+            if any(a.areas for a in cached):
+                logger.info("%s: data/raw önbelleğinden %d kayıt yüklendi.", university.name, len(cached))
+                return cached
+
         try:
             academics: list[Academic] = []
             # 1. Web sayfası seçicisi tanımlıysa önce kadroyu web'den kazı ve OpenAlex ile zenginleştir
@@ -65,16 +73,19 @@ class CollectionPipeline:
                 try:
                     academics = scraper.collect(university)
                 except Exception as exc:
-                    # Web kazıma başarısız olursa üniversiteyi kaybetme, OpenAlex yedeğine düş
                     logger.warning("%s web kazıma başarısız, OpenAlex yedeğine geçiliyor: %s", university.name, exc)
                 finally:
                     if hasattr(scraper, "close"): scraper.close()
                 for acc in academics:
+                    if self.openalex.client.quota_exhausted: break
                     try:
                         self.openalex.enrich(acc, university)
                     except Exception as exc:
-                        # Tek bir hocanın eşleştirme hatası tüm üniversiteyi boşa çıkarmasın
                         logger.warning("%s (%s) OpenAlex ile zenginleştirilemedi: %s", acc.name, university.name, exc)
+
+            if self.openalex.client.quota_exhausted:
+                logger.error("%s sırasında günlük kota doldu; yarım çıktı kaydedilmedi.", university.name)
+                return []
 
             # 2. Web sayfası yoksa veya boş döndüyse doğrudan OpenAlex CS filtresiyle çek
             if not academics:
@@ -97,6 +108,9 @@ class CollectionPipeline:
         all_raw: list[Academic] = []
 
         for uni in uni_list:
+            if self.openalex.client.quota_exhausted:
+                summary.failed_universities.append(uni.name)
+                continue
             records = self.collect_university(uni)
             if records:
                 summary.per_university[uni.name] = len(records)
@@ -105,17 +119,17 @@ class CollectionPipeline:
                 summary.failed_universities.append(uni.name)
 
         cleaner = DataCleaner(AreaNormalizer())
-        # Ham kadro (yayını olmayan Arş. Gör. dahil) data/raw/<universite>.json altında zaten saklanıyor.
-        # İşlenmiş analiz/graf verisinde (academics.json / academics.csv) bağlantısız (0 kenarlı) kopuk
-        # düğüm ve boş alan uyarısı oluşmaması için alanı olmayan kayıtları eliyoruz.
         cleaned = cleaner.clean_all(all_raw, drop_without_areas=True)
-        if cleaned:
+        uni_count = len({a.university for a in cleaned})
+
+        if limit is None and uni_count < sabitler.MIN_UNIVERSITY_COUNT and sabitler.ACADEMICS_JSON.exists():
+            logger.error("Yalnızca %d üniversite toplanabildi (< %d); mevcut academics.json korunuyor.", uni_count, sabitler.MIN_UNIVERSITY_COUNT)
+        elif cleaned:
             save_all(cleaned, sabitler.ACADEMICS_JSON, sabitler.ACADEMICS_CSV)
         else:
-            # Hiç veri gelmediyse (ör. internet yok) önceki iyi çıktıyı boş listeyle ezme
             logger.error("Hiç veri toplanamadı; mevcut academics.json korunuyor.")
 
-        summary.university_count = len({a.university for a in cleaned})
+        summary.university_count = uni_count
         summary.academic_count = len(cleaned)
         summary.area_count = len({area for a in cleaned for area in a.areas})
         return summary

@@ -44,7 +44,7 @@ OPENALEX_MAX_TOPICS_PER_AUTHOR = 10  # Bir akademisyenden alınacak en fazla kon
 # ---------------------------------------------------------------------------
 # HTTP / scraping
 # ---------------------------------------------------------------------------
-REQUEST_TIMEOUT_SECONDS = 30
+REQUEST_TIMEOUT_SECONDS = 15
 REQUEST_DELAY_SECONDS = 0.2        # İstekler arası bekleme (nezaket / rate limit)
 MAX_RETRIES = 3
 USER_AGENT = "BTU-Python-Donem-Projesi/1.0 (academic research)"

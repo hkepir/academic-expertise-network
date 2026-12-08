@@ -42,6 +42,10 @@ _DEGREE_PREFIX_RE = re.compile(
     re.IGNORECASE,
 )
 _FOREIGN_NAME_RE = re.compile(r"(?:[wxq]|ch|sch|th|ei)", re.IGNORECASE)
+_TA_TITLE_RE = re.compile(
+    r"ar[sş]\.?\s*g[oö]r|ara[sş]t[iı]rma\s+g[oö]revlisi|research\s+assistant|teaching\s+assistant|res\.?\s*asst",
+    re.IGNORECASE,
+)
 
 
 def _name_variants(name: str) -> list[str]:
@@ -98,11 +102,12 @@ class OpenAlexCollector(BaseCollector):
         self,
         client: OpenAlexClient,
         max_topics: int = sabitler.OPENALEX_MAX_TOPICS_PER_AUTHOR,
-        max_authors: int = 80,  # Üniversite başına çekilecek üst aday sınırı (ihtiyaca göre değiştirilebilir)
+        max_authors: int = 80,
     ) -> None:
         self.client = client
         self.max_topics = max_topics
         self.max_authors = max_authors
+        self._inst_pool_cache: dict[str, list[dict]] = {}
 
     def collect(self, university: University) -> list[Academic]:
         """Üniversitenin OpenAlex kurum kimliğiyle CS yazarlarını toplar."""
@@ -123,38 +128,78 @@ class OpenAlexCollector(BaseCollector):
         logger.info("%s: OpenAlex üzerinden %d CS akademisyeni toplandı.", university.name, len(academics))
         return academics
 
-    def enrich(self, academic: Academic, university: University) -> Academic:
-        """Web'den gelen akademisyeni OpenAlex'te arar, eşleşirse alanlarını ekler.
+    def _get_institution_pool(self, institution_id: str) -> list[dict]:
+        """Üniversitenin CS yazar havuzunu (en fazla 400 yazar, 1-2 API isteği) önbelleğe alıp döndürür."""
+        clean_id = institution_id.rsplit("/", 1)[-1]
+        if clean_id not in self._inst_pool_cache:
+            self._inst_pool_cache[clean_id] = list(
+                self.client.get_authors_by_institution(
+                    clean_id,
+                    field_id=sabitler.OPENALEX_CS_FIELD_ID,
+                    max_results=400,
+                    min_works=0,
+                    use_affiliations=True,
+                )
+            )
+            logger.info("Kurum yazar havuzu (%s): %d CS yazarı belleğe alındı.", clean_id, len(self._inst_pool_cache[clean_id]))
+        return self._inst_pool_cache[clean_id]
 
-        Arama sırası (ilk eşleşmede durur):
-          1. Ad varyantları + son kurum filtresi (`last_known_institutions.id`)
-          2. Ad varyantları + geçmiş kurum geçmişi filtresi (`affiliations.institution.id`)
-          3. Ad varyantları + kurum filtresi olmadan sıkı CS eşleşmesi (yurt dışından yeni gelenler için)
-        """
+    def _match_in_pool(self, academic: Academic, pool: list[dict]) -> dict | None:
+        """Bellekteki kurum havuzunda (0 API isteği) ön ad + soyad uyumuyla güvenli eşleştirme yapar."""
+        if not pool: return None
+        full_key = to_search_key(academic.name)
+        best_cand: dict | None = None
+        best_score = 0.0
+
+        for variant in _name_variants(academic.name):
+            v_tokens = to_search_key(variant).split()
+            if len(v_tokens) < 2: continue
+            first_tok, last_tok = v_tokens[0], v_tokens[-1]
+            v_key = " ".join(v_tokens)
+
+            for cand in pool:
+                cand_names = [cand.get("display_name", "")] + list(cand.get("display_name_alternatives") or [])
+                token_ok = False
+                for raw_n in cand_names:
+                    c_tokens = [t for t in to_search_key(raw_n).split() if len(t.rstrip(".")) > 1]
+                    if len(c_tokens) >= 2:
+                        first_sim = max(difflib.SequenceMatcher(None, first_tok, ct).ratio() for ct in c_tokens[:-1])
+                        last_sim = difflib.SequenceMatcher(None, last_tok, c_tokens[-1]).ratio()
+                        if first_sim >= 0.85 and last_sim >= 0.85:
+                            token_ok = True
+                            break
+                if not token_ok: continue
+
+                score = max(_name_score(full_key, cand), _name_score(v_key, cand))
+                if score > best_score:
+                    best_score, best_cand = score, cand
+
+        return best_cand if best_score >= 0.75 else None
+
+    def enrich(self, academic: Academic, university: University) -> Academic:
+        """Web'den gelen akademisyeni önce bellekteki kurum havuzunda, bulunamazsa API'de arar."""
         matched = None
         variants = _name_variants(academic.name)
 
-        # 1. Aşama: Son yayındaki kurum filtresiyle ara
+        # 1. Aşama (0 ek API isteği): Bellekteki 400 kişilik kurum CS havuzundan eşleştir
         if university.openalex_id:
-            for query in variants:
-                candidates = self.client.search_author(query, university.openalex_id, use_affiliations=False)
-                matched = self.best_match(academic, candidates)
-                if matched: break
+            matched = self._match_in_pool(academic, self._get_institution_pool(university.openalex_id))
 
-        # 2. Aşama: Son yayında TÜBİTAK / misafir kurum görünen kadrolu hocalar için geçmiş kurumlarında ara
+        # Havuzda çıkmayan Arş. Gör. kayıtları için boşuna tekil search= kotası harcama
+        if not matched and (_TA_TITLE_RE.search(academic.title or "") or _TA_TITLE_RE.search(academic.name)):
+            return academic
+
+        # 2. Aşama: Havuzda çıkmayan disiplinlerarası öğretim üyeleri için kurum içi tekil arama
         if not matched and university.openalex_id:
-            for query in variants:
-                candidates = self.client.search_author(query, university.openalex_id, use_affiliations=True)
-                matched = self.best_match(academic, candidates)
+            for query in variants[:2]:
+                matched = self.best_match(academic, self.client.search_author(query, university.openalex_id, use_affiliations=True))
                 if matched: break
 
-        # 3. Aşama: Üniversiteye yeni katılmış (OpenAlex'te henüz eski kurumu görünen) hocalar için kurumsuz sıkı arama
+        # 3. Aşama: Üniversiteye yeni katılmış öğretim üyeleri için kurumsuz sıkı CS araması
         if not matched:
             matched = self._match_without_institution(academic)
         if not matched: return academic
 
-        # Web kadrosundan Bilgisayar Mühendisliği hocası olduğu doğrulandığı için, CS konusu boş dönerse
-        # disiplinlerarası konuları da (Donanım/Mühendislik, Matematik/Optimizasyon, Biyoenformatik) kabul et.
         for area in self.extract_areas(matched, allow_non_cs_fallback=True):
             academic.add_area(area)
         oa_id = str(matched.get("id", "")).rsplit("/", 1)[-1]
@@ -201,46 +246,30 @@ class OpenAlexCollector(BaseCollector):
                 subfield = (topic.get("subfield") or {}).get("display_name", "").strip()
                 if subfield: areas.add(subfield)
 
-        # topics boşsa yedek olarak eski x_concepts alanına bakar
+        # topics boşsa yedek olarak eski x_concepts alanına bakar (level 0 genel disiplin adlarını alma)
         if not areas:
             for concept in (author.get("x_concepts") or [])[: self.max_topics]:
-                if concept.get("display_name"): areas.add(concept["display_name"].strip())
+                if concept.get("level", 0) >= 1 and concept.get("display_name"):
+                    areas.add(concept["display_name"].strip())
         return areas
 
     def _match_without_institution(self, academic: Academic) -> dict | None:
-        """Kurum filtresi olmadan ad varyantlarıyla arar; sadece tek ve kesin CS adayı varsa kabul eder.
-
-        Neden: OpenAlex kurumu kişinin son makalesinden öğrenir. Bölüme yeni gelen
-        hoca (ör. Mohammad Mahmoody, Alican Akman) hâlâ eski kurumuyla görünür.
-        Yanlış kişi riskini önlemek için üç koşul birlikte aranır:
-          - sorgulanan varyant veya tam adla benzerlik >= 0.90
-          - adayın ana alanı Computer Science (_is_cs_author)
-          - bu koşulları sağlayan TEK aday olmalı (birden fazlaysa belirsizdir, reddedilir)
-        """
+        """Kurum filtresi olmadan ilk 2 ad varyantıyla arar; yalnızca tek ve kesin CS adayını kabul eder."""
         full_key = to_search_key(academic.name)
-        for query in _name_variants(academic.name):
+        for query in _name_variants(academic.name)[:2]:
             query_key = to_search_key(query)
-            if len(query_key.split()) < 2:
-                continue  # Tek kelimelik sorgular kurumsuz aramada çok belirsiz olur
+            if len(query_key.split()) < 2: continue
             seen_ids: set[str] = set()
             strong: list[dict] = []
             for cand in self.client.search_author(query):
                 cid = str(cand.get("id", ""))
-                if not cid or cid in seen_ids:
-                    continue
+                if not cid or cid in seen_ids: continue
                 seen_ids.add(cid)
-                score = max(_name_score(full_key, cand), _name_score(query_key, cand))
-                if _is_cs_author(cand) and score >= 0.9:
+                if _is_cs_author(cand) and max(_name_score(full_key, cand), _name_score(query_key, cand)) >= 0.9:
                     strong.append(cand)
             if len(strong) == 1:
-                institutions = ", ".join(
-                    i.get("display_name", "") for i in strong[0].get("last_known_institutions") or []
-                )
-                logger.info(
-                    "%s kurum filtresi olmadan eşleşti (OpenAlex'teki kurum: %s)",
-                    academic.name,
-                    institutions,
-                )
+                institutions = ", ".join(i.get("display_name", "") for i in strong[0].get("last_known_institutions") or [])
+                logger.info("%s kurum filtresi olmadan eşleşti (OpenAlex kurum: %s)", academic.name, institutions)
                 return strong[0]
         return None
 
