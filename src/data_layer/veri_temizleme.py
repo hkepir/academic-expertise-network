@@ -7,9 +7,22 @@ Veri temizleme ve normalizasyon.  (Değerlendirme: "normalizasyon kalitesi")
     Aynı hocanın web + OpenAlex kayıtları         -> tek kayıtta birleştirilir
 """
 
+import json
 from pathlib import Path
 
+from src import sabitler
 from src.models import Academic
+from src.utils.metin_isleme import normalize_whitespace, split_title_and_name, to_search_key
+
+
+def _turkish_title(text: str) -> str:
+    """Tamamı BÜYÜK veya küçük harfli Türkçe isimleri 'Ayşe Yılmaz' biçimine çevirir."""
+    words = []
+    for w in text.split():
+        first = "İ" if w[0] in ("i", "İ") else ("I" if w[0] in ("ı", "I") else w[0].upper())
+        rest = w[1:].replace("İ", "i").replace("I", "ı").lower()
+        words.append(first + rest)
+    return " ".join(words)
 
 
 class AreaNormalizer:
@@ -17,43 +30,97 @@ class AreaNormalizer:
 
     def __init__(self, synonyms_path: Path | None = None) -> None:
         """data/area_synonyms.json dosyasındaki eş anlamlılar sözlüğünü yükler."""
-        # TODO
-        raise NotImplementedError
+        path = synonyms_path or sabitler.AREA_SYNONYMS_FILE
+        self._lookup: dict[str, str] = {}
+        if path.exists():
+            raw_map = json.loads(path.read_text(encoding="utf-8"))
+            for canonical, aliases in raw_map.items():
+                if canonical.startswith("_") or not isinstance(aliases, list): continue
+                self._lookup[self._key(canonical)] = canonical
+                for alias in aliases:
+                    self._lookup[self._key(str(alias))] = canonical
+
+    @staticmethod
+    def _key(text: str) -> str:
+        return to_search_key(text.replace("-", " ").replace("_", " "))
 
     def normalize(self, raw_area: str) -> str | None:
         """Tek bir alanı normalleştirir. Anlamsız/boş girdiler için None döner."""
-        # TODO: boşluk/noktalama temizliği -> eş anlamlı eşlemesi -> Title Case
-        raise NotImplementedError
+        cleaned = normalize_whitespace((raw_area or "").strip(" .,;:|•-/"))
+        if len(cleaned) < 2: return None
+
+        key = self._key(cleaned)
+        if key in self._lookup: return self._lookup[key]
+        # IoT/EEG gibi kısaltmaları bozmamak için yalnızca tamamı küçük/büyükse Title Case yap
+        if cleaned.islower() or cleaned.isupper(): return cleaned.title()
+        return cleaned
 
     def normalize_many(self, raw_areas: list[str] | set[str]) -> set[str]:
         """Bir alan listesini normalleştirir ve tekrarları kaldırır."""
-        # TODO
-        raise NotImplementedError
+        return {norm for item in raw_areas if (norm := self.normalize(item))}
 
 
 class DataCleaner:
     """Akademisyen kayıtlarını temizleyen sınıf."""
 
     def __init__(self, normalizer: AreaNormalizer) -> None:
-        # TODO
-        raise NotImplementedError
+        self.normalizer = normalizer
 
     def clean_academic(self, academic: Academic) -> Academic:
         """Ad, unvan, üniversite ve alanları normalleştirir."""
-        # TODO
-        raise NotImplementedError
+        parsed_title, clean_name = split_title_and_name(academic.name)
+        title = normalize_whitespace(academic.title or parsed_title)
+        # Soyadı BÜYÜK ("Ali ERKAN") veya tamamı küçük/büyük gelen isimleri standartlaştır
+        if clean_name.islower() or any(len(w) > 1 and w.isupper() for w in clean_name.split()):
+            clean_name = _turkish_title(clean_name)
+
+        return Academic(
+            id=academic.openalex_id or academic.id,
+            name=clean_name,
+            title=title,
+            university=normalize_whitespace(academic.university),
+            department=normalize_whitespace(academic.department),  # Bilinmiyorsa boş kalır, varsayılan atanmaz
+            areas=self.normalizer.normalize_many(academic.areas),
+            openalex_id=academic.openalex_id,
+            sources=list(dict.fromkeys(academic.sources)),
+        )
 
     def merge(self, primary: Academic, secondary: Academic) -> Academic:
         """Aynı kişiye ait iki kaydı birleştirir (alanlar birleşimi, kaynaklar listesi)."""
-        # TODO
-        raise NotImplementedError
+        return Academic(
+            id=primary.openalex_id or secondary.openalex_id or primary.id,
+            name=primary.name or secondary.name,
+            title=primary.title or secondary.title,
+            university=primary.university or secondary.university,
+            department=primary.department or secondary.department,
+            areas=primary.areas | secondary.areas,
+            openalex_id=primary.openalex_id or secondary.openalex_id,
+            sources=list(dict.fromkeys(primary.sources + secondary.sources)),
+        )
 
     def deduplicate(self, academics: list[Academic]) -> list[Academic]:
         """(normalize ad + üniversite) veya openalex_id anahtarına göre tekrarları birleştirir."""
-        # TODO
-        raise NotImplementedError
+        by_key: dict[str, Academic] = {}
+        oa_to_key: dict[str, str] = {}
+
+        for acc in academics:
+            name_uni_key = f"{to_search_key(acc.university)}::{to_search_key(acc.name)}"
+            existing_key = oa_to_key.get(acc.openalex_id, name_uni_key) if acc.openalex_id else name_uni_key
+
+            if existing_key in by_key:
+                merged = self.merge(by_key[existing_key], acc)
+                by_key[existing_key] = merged
+                if merged.openalex_id: oa_to_key[merged.openalex_id] = existing_key
+            else:
+                by_key[existing_key] = acc
+                if acc.openalex_id: oa_to_key[acc.openalex_id] = existing_key
+
+        return list(by_key.values())
 
     def clean_all(self, academics: list[Academic], drop_without_areas: bool = True) -> list[Academic]:
         """Tüm temizlik adımlarını sırayla uygular."""
-        # TODO
-        raise NotImplementedError
+        cleaned = [self.clean_academic(a) for a in academics if a.name.strip()]
+        deduped = self.deduplicate(cleaned)
+        if drop_without_areas:
+            return [a for a in deduped if a.areas]
+        return deduped

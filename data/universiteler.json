@@ -1,10 +1,140 @@
 [
   {
-    "name": "Bursa Teknik Üniversitesi",
+    "name": "Koç Üniversitesi",
     "country": "TR",
-    "openalex_id": null,
+    "openalex_id": "I1351752",
+    "department_url": "https://gsse.ku.edu.tr/lisansustu-programlar/bilgisayar-bilimleri-ve-muhendisligi/akademik-kadro/",
+    "aliases": [
+      "KÜ",
+      "Koc University"
+    ],
+    "scraper": {
+      "type": "static",
+      "list_selector": "div.card-body",
+      "name_selector": "h3",
+      "title_selector": "h5",
+      "keyword_selector": "small",
+      "next_page_selector": ""
+    }
+  },
+  {
+    "name": "İstanbul Teknik Üniversitesi",
+    "country": "TR",
+    "openalex_id": "I48912391",
+    "department_url": "https://bbf.itu.edu.tr/docs/librariesprovider62/assets/static_html/staff__faculty_members_tr.html",
+    "aliases": [
+      "İTÜ",
+      "ITU",
+      "Istanbul Technical University"
+    ],
+    "scraper": {
+      "type": "static",
+      "list_selector": "div.arastirma:first-of-type li",
+      "name_selector": "span.name",
+      "title_selector": "span.title",
+      "keyword_selector": "",
+      "next_page_selector": ""
+    }
+  },
+  {
+    "name": "İhsan Doğramacı Bilkent Üniversitesi",
+    "country": "TR",
+    "openalex_id": "I168864056",
+    "department_url": "https://w3.cs.bilkent.edu.tr/tr/ogretim-uyeleri/",
+    "aliases": [
+      "Bilkent Üniversitesi",
+      "Bilkent University"
+    ],
+    "scraper": {
+      "type": "static",
+      "list_selector": "div.email-div div.is-vertical",
+      "name_selector": "p:first-child",
+      "title_selector": "",
+      "keyword_selector": "",
+      "next_page_selector": ""
+    }
+  },
+  {
+    "name": "Orta Doğu Teknik Üniversitesi",
+    "country": "TR",
+    "openalex_id": "I201799495",
+    "department_url": "https://ceng.metu.edu.tr/en/faculty-members",
+    "aliases": [
+      "ODTÜ",
+      "METU",
+      "Middle East Technical University"
+    ],
+    "scraper": {
+      "type": "static",
+      "list_selector": "div.card.h-100.border-0",
+      "name_selector": "h5",
+      "title_selector": "",
+      "keyword_selector": "",
+      "next_page_selector": ""
+    }
+  },
+  {
+    "name": "Boğaziçi Üniversitesi",
+    "country": "TR",
+    "openalex_id": "I4405392",
+    "department_url": "https://cmpe.bogazici.edu.tr/people/faculty",
+    "aliases": [
+      "BÜ",
+      "Bogazici University"
+    ],
+    "scraper": {
+      "type": "static",
+      "list_selector": "div.content > h2:first-of-type + div.boun-people div.boun-person",
+      "name_selector": "p.boun-person-name",
+      "title_selector": "p.boun-person-role",
+      "keyword_selector": "",
+      "next_page_selector": "a[href$='/people/academic-staff']"
+    }
+  },
+  {
+    "name": "TOBB Ekonomi ve Teknoloji Üniversitesi",
+    "country": "TR",
+    "openalex_id": "I13236232",
+    "department_url": "https://www.etu.edu.tr/en/bolum/computer-engineering/akademik-kadro",
+    "aliases": [
+      "TOBB ETÜ"
+    ],
+    "scraper": {
+      "type": "static",
+      "list_selector": "article.user-list__item",
+      "name_selector": "h3 strong",
+      "title_selector": "h3",
+      "keyword_selector": "div.user-list__detail__info__arastirma li",
+      "next_page_selector": ""
+    }
+  },
+  {
+    "name": "Özyeğin Üniversitesi",
+    "country": "TR",
+    "openalex_id": "I44925452",
+    "department_url": "https://cs.ozyegin.edu.tr/tr/akademik-kadro",
+    "aliases": [
+      "ÖZÜ",
+      "Ozyegin University"
+    ],
+    "scraper": {
+      "type": "static",
+      "list_selector": "span:has(> h5[itemprop=name])",
+      "name_selector": "h5",
+      "title_selector": "h6",
+      "keyword_selector": "h6 em",
+      "next_page_selector": ""
+    }
+  },
+  {
+    "name": "Yıldız Teknik Üniversitesi",
+    "country": "TR",
+    "openalex_id": "I4101805",
     "department_url": null,
-    "aliases": ["BTÜ", "Bursa Technical University"],
+    "aliases": [
+      "YTÜ",
+      "Yildiz Technical University"
+    ],
     "scraper": {
       "type": "static",
       "list_selector": "",
@@ -15,17 +145,431 @@
     }
   },
   {
-    "name": "ÖRNEK: Üniversite Adı",
+    "name": "Galatasaray Üniversitesi",
     "country": "TR",
-    "openalex_id": "ÖRNEK: I1234567890 (https://api.openalex.org/institutions?search=... ile bulun)",
-    "department_url": "ÖRNEK: https://ceng.ornek.edu.tr/akademik-kadro",
-    "aliases": [],
+    "openalex_id": "I94294566",
+    "department_url": "https://bm.gsu.edu.tr/tr/kadromuz/akademik-personel",
+    "aliases": [
+      "GSÜ",
+      "Galatasaray University"
+    ],
     "scraper": {
-      "type": "static | dynamic",
-      "list_selector": "ÖRNEK: div.staff-card",
-      "name_selector": "ÖRNEK: h3.name",
-      "title_selector": "ÖRNEK: span.title",
-      "keyword_selector": "ÖRNEK: ul.interests li",
+      "type": "static",
+      "list_selector": "div.course__member-thumb",
+      "name_selector": "h5",
+      "title_selector": "",
+      "keyword_selector": "",
+      "next_page_selector": ""
+    }
+  },
+  {
+    "name": "Hacettepe Üniversitesi",
+    "country": "TR",
+    "openalex_id": "I66514158",
+    "department_url": "https://cs.hacettepe.edu.tr/_sub_pages/faculty_members.html",
+    "aliases": [
+      "HÜ",
+      "Hacettepe University"
+    ],
+    "scraper": {
+      "type": "static",
+      "list_selector": "div.people-main",
+      "name_selector": "div.people-name",
+      "title_selector": "",
+      "keyword_selector": "",
+      "next_page_selector": ""
+    }
+  },
+  {
+    "name": "Türk-Alman Üniversitesi",
+    "country": "TR",
+    "openalex_id": "I4210101260",
+    "department_url": "https://bm.tau.edu.tr/akademik_kadro",
+    "aliases": [
+      "TAÜ",
+      "Türk – Alman Üniversitesi",
+      "Turkish-German University"
+    ],
+    "scraper": {
+      "type": "static",
+      "list_selector": "div.media-body.container > div.row",
+      "name_selector": "strong",
+      "title_selector": "",
+      "keyword_selector": "",
+      "next_page_selector": ""
+    }
+  },
+  {
+    "name": "Yeditepe Üniversitesi",
+    "country": "TR",
+    "openalex_id": "I100072489",
+    "department_url": null,
+    "aliases": [
+      "Yeditepe University"
+    ],
+    "scraper": {
+      "type": "static",
+      "list_selector": "",
+      "name_selector": "",
+      "title_selector": "",
+      "keyword_selector": "",
+      "next_page_selector": ""
+    }
+  },
+  {
+    "name": "Türk-Japon Bilim ve Teknoloji Üniversitesi",
+    "country": "TR",
+    "openalex_id": "I4405289034",
+    "department_url": null,
+    "aliases": [
+      "TJU",
+      "Türk – Japon Bilim ve Teknoloji Üniversitesi"
+    ],
+    "scraper": {
+      "type": "static",
+      "list_selector": "",
+      "name_selector": "",
+      "title_selector": "",
+      "keyword_selector": "",
+      "next_page_selector": ""
+    }
+  },
+  {
+    "name": "Bahçeşehir Üniversitesi",
+    "country": "TR",
+    "openalex_id": "I128277893",
+    "department_url": "https://bau.edu.tr/kadro/7088-muhendislik-fakultesi-bilgisayar-muhendisligi",
+    "aliases": [
+      "BAÜ",
+      "Bahcesehir University"
+    ],
+    "scraper": {
+      "type": "static",
+      "list_selector": "div.d-block.d-md-none",
+      "name_selector": "p.title",
+      "title_selector": "",
+      "keyword_selector": "",
+      "next_page_selector": ""
+    }
+  },
+  {
+    "name": "TED Üniversitesi",
+    "country": "TR",
+    "openalex_id": "I4210115299",
+    "department_url": "https://cmpe.tedu.edu.tr/personel",
+    "aliases": [
+      "TEDÜ",
+      "TED University"
+    ],
+    "scraper": {
+      "type": "static",
+      "list_selector": "div.profile-content",
+      "name_selector": "p strong",
+      "title_selector": "p:not(:first-child)",
+      "keyword_selector": "",
+      "next_page_selector": ""
+    }
+  },
+  {
+    "name": "İzmir Yüksek Teknoloji Enstitüsü",
+    "country": "TR",
+    "openalex_id": "I120217413",
+    "department_url": "https://ceng.iyte.edu.tr/people/",
+    "aliases": [
+      "İYTE",
+      "IYTE",
+      "Izmir Institute of Technology"
+    ],
+    "scraper": {
+      "type": "static",
+      "list_selector": "div.vc_tta-panel:not(:has(.vc_tta-panel-title:-soup-contains('Administrative'))) div.stm-teacher",
+      "name_selector": "div.stm-teacher__name",
+      "title_selector": "div.stm-teacher-title-ad-role",
+      "keyword_selector": "",
+      "next_page_selector": ""
+    }
+  },
+  {
+    "name": "Marmara Üniversitesi",
+    "country": "TR",
+    "openalex_id": "I74897591",
+    "department_url": "https://cse-eng.marmara.edu.tr/akademik-kadro/ogretim-uyeleri",
+    "aliases": [
+      "MÜ",
+      "Marmara University"
+    ],
+    "scraper": {
+      "type": "static",
+      "list_selector": "table tr",
+      "name_selector": "td:nth-of-type(2) a",
+      "title_selector": "",
+      "keyword_selector": "",
+      "next_page_selector": "a[href$='/akademik-kadro/arastirma-gorevlileri']"
+    }
+  },
+  {
+    "name": "İstanbul Medipol Üniversitesi",
+    "country": "TR",
+    "openalex_id": "I3125470973",
+    "department_url": null,
+    "aliases": [
+      "Medipol Üniversitesi",
+      "Istanbul Medipol University"
+    ],
+    "scraper": {
+      "type": "static",
+      "list_selector": "",
+      "name_selector": "",
+      "title_selector": "",
+      "keyword_selector": "",
+      "next_page_selector": ""
+    }
+  },
+  {
+    "name": "Gebze Teknik Üniversitesi",
+    "country": "TR",
+    "openalex_id": "I109297418",
+    "department_url": "https://www.gtu.edu.tr/kategori/98/12/display.aspx",
+    "aliases": [
+      "GTÜ",
+      "Gebze Technical University"
+    ],
+    "scraper": {
+      "type": "static",
+      "list_selector": "div.overflow-hidden.rounded-lg > div.flex.border-b",
+      "name_selector": "span.font-bold",
+      "title_selector": "span.font-semibold.uppercase",
+      "keyword_selector": "",
+      "next_page_selector": ""
+    }
+  },
+  {
+    "name": "Ankara Üniversitesi",
+    "country": "TR",
+    "openalex_id": "I149218525",
+    "department_url": "https://comp.eng.ankara.edu.tr/akademik-personel/",
+    "aliases": [
+      "AÜ",
+      "Ankara University"
+    ],
+    "scraper": {
+      "type": "static",
+      "list_selector": "div.panel-body.toggle-content > div.row",
+      "name_selector": "h4",
+      "title_selector": "",
+      "keyword_selector": "",
+      "next_page_selector": ""
+    }
+  },
+  {
+    "name": "İstanbul Üniversitesi",
+    "country": "TR",
+    "openalex_id": "I67581229",
+    "department_url": null,
+    "aliases": [
+      "İÜ",
+      "Istanbul University"
+    ],
+    "scraper": {
+      "type": "static",
+      "list_selector": "",
+      "name_selector": "",
+      "title_selector": "",
+      "keyword_selector": "",
+      "next_page_selector": ""
+    }
+  },
+  {
+    "name": "Kadir Has Üniversitesi",
+    "country": "TR",
+    "openalex_id": "I132286405",
+    "department_url": "https://www.khas.edu.tr/bm/akademisyenlerimiz/",
+    "aliases": [
+      "KHAS",
+      "Kadir Has University"
+    ],
+    "scraper": {
+      "type": "static",
+      "list_selector": "div.our-team-item",
+      "name_selector": "h5.title",
+      "title_selector": "p.regency",
+      "keyword_selector": "",
+      "next_page_selector": ""
+    }
+  },
+  {
+    "name": "Gazi Üniversitesi",
+    "country": "TR",
+    "openalex_id": "I95634034",
+    "department_url": "https://tf-bm.gazi.edu.tr/akademik-personel",
+    "aliases": [
+      "Gazi University"
+    ],
+    "scraper": {
+      "type": "static",
+      "list_selector": "div.card-body.p-0",
+      "name_selector": "h6.card-title",
+      "title_selector": "",
+      "keyword_selector": "",
+      "next_page_selector": ""
+    }
+  },
+  {
+    "name": "MEF Üniversitesi",
+    "country": "TR",
+    "openalex_id": "I1301968116",
+    "department_url": null,
+    "aliases": [
+      "MEF University"
+    ],
+    "scraper": {
+      "type": "static",
+      "list_selector": "",
+      "name_selector": "",
+      "title_selector": "",
+      "keyword_selector": "",
+      "next_page_selector": ""
+    }
+  },
+  {
+    "name": "Başkent Üniversitesi",
+    "country": "TR",
+    "openalex_id": "I188740104",
+    "department_url": "https://bil.baskent.edu.tr/kw/akademik_kadro.php",
+    "aliases": [
+      "Baskent University"
+    ],
+    "scraper": {
+      "type": "static",
+      "list_selector": "div.duyuru-inner > div.row",
+      "name_selector": "div.col-md-10 > p > b",
+      "title_selector": "",
+      "keyword_selector": "",
+      "next_page_selector": ""
+    }
+  },
+  {
+    "name": "Ege Üniversitesi",
+    "country": "TR",
+    "openalex_id": "I41641357",
+    "department_url": "https://ceng.ege.edu.tr/tr-2821/ogretim_uyeleri.html",
+    "aliases": [
+      "Ege University"
+    ],
+    "scraper": {
+      "type": "static",
+      "list_selector": "article table tr",
+      "name_selector": "td:nth-of-type(2) > strong",
+      "title_selector": "td:nth-of-type(2)",
+      "keyword_selector": "",
+      "next_page_selector": "a[href*='arastirma_gorevlileri']"
+    }
+  },
+  {
+    "name": "Acıbadem Mehmet Ali Aydınlar Üniversitesi",
+    "country": "TR",
+    "openalex_id": "I322491407",
+    "department_url": null,
+    "aliases": [
+      "Acıbadem Üniversitesi",
+      "Acibadem University"
+    ],
+    "scraper": {
+      "type": "static",
+      "list_selector": "",
+      "name_selector": "",
+      "title_selector": "",
+      "keyword_selector": "",
+      "next_page_selector": ""
+    }
+  },
+  {
+    "name": "Dokuz Eylül Üniversitesi",
+    "country": "TR",
+    "openalex_id": "I193615760",
+    "department_url": "https://ceng.deu.edu.tr/ogretim-uyeleri/",
+    "aliases": [
+      "DEÜ",
+      "Dokuz Eylul University"
+    ],
+    "scraper": {
+      "type": "static",
+      "list_selector": "table tr",
+      "name_selector": "td strong, td b",
+      "title_selector": "",
+      "keyword_selector": "",
+      "next_page_selector": "a[href$='/arastirma-gorevlileri/']"
+    }
+  },
+  {
+    "name": "İzmir Ekonomi Üniversitesi",
+    "country": "TR",
+    "openalex_id": "I15059493",
+    "department_url": "https://ce.ieu.edu.tr/tr/academic_personnel",
+    "aliases": [
+      "İEÜ",
+      "Izmir University of Economics"
+    ],
+    "scraper": {
+      "type": "static",
+      "list_selector": "div.card.academic-card",
+      "name_selector": "h5.card-title",
+      "title_selector": "",
+      "keyword_selector": "",
+      "next_page_selector": ""
+    }
+  },
+  {
+    "name": "Eskişehir Teknik Üniversitesi",
+    "country": "TR",
+    "openalex_id": "I4210091955",
+    "department_url": null,
+    "aliases": [
+      "ESTÜ",
+      "Eskisehir Technical University"
+    ],
+    "scraper": {
+      "type": "static",
+      "list_selector": "",
+      "name_selector": "",
+      "title_selector": "",
+      "keyword_selector": "",
+      "next_page_selector": ""
+    }
+  },
+  {
+    "name": "Ankara Yıldırım Beyazıt Üniversitesi",
+    "country": "TR",
+    "openalex_id": "I4210150808",
+    "department_url": "https://www.aybu.edu.tr/BilgisayarMuh/tr/sayfa/881",
+    "aliases": [
+      "AYBÜ",
+      "Ankara Yildirim Beyazit University"
+    ],
+    "scraper": {
+      "type": "static",
+      "list_selector": "div.academic-staff-card",
+      "name_selector": "div.staff-name",
+      "title_selector": "",
+      "keyword_selector": "",
+      "next_page_selector": ""
+    }
+  },
+  {
+    "name": "Bursa Teknik Üniversitesi",
+    "country": "TR",
+    "openalex_id": "I192257213",
+    "department_url": "https://mdbf.btu.edu.tr/en/bilgisayar/page/academicstaff",
+    "aliases": [
+      "BTÜ",
+      "Bursa Technical University"
+    ],
+    "scraper": {
+      "type": "static",
+      "list_selector": "div.page-about > div.row > div.col-md-3",
+      "name_selector": "b",
+      "title_selector": "",
+      "keyword_selector": "",
       "next_page_selector": ""
     }
   }
