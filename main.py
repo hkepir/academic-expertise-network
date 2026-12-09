@@ -42,6 +42,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
     collect_p = subparsers.add_parser("collect", help="OpenAlex ve web sayfalarından veri toplar")
     collect_p.add_argument("--limit", type=int, default=None, help="İşlenecek maksimum üniversite sayısı")
     collect_p.add_argument("--no-web", action="store_true", help="Web scraping'i atla, yalnızca OpenAlex kullan")
+    collect_p.add_argument("--resume", action="store_true", help="data/raw altındaki tamamlanmış üniversiteleri atla")
 
     bench_p = subparsers.add_parser("benchmark", parents=[data_parent], help="Benzerlik performans testini çalıştırır")
     bench_p.add_argument("--repeat", type=int, default=sabitler.BENCHMARK_REPEAT, help="Her boyut için tekrar sayısı")
@@ -63,14 +64,14 @@ def _run_menu(data_path: Path) -> None:
     CLIApp(context).run()
 
 
-def _run_collect(limit: int | None, use_web: bool) -> None:
+def _run_collect(limit: int | None, use_web: bool, resume: bool = False) -> None:
     from src.collectors.openalex_client import OpenAlexClient
     from src.collectors.openalex_nesne_donusturucu import OpenAlexCollector
     from src.collectors.veri_toplama_yonetimi import CollectionPipeline
 
     client = OpenAlexClient()
     try:
-        pipeline = CollectionPipeline(OpenAlexCollector(client), use_web=use_web)
+        pipeline = CollectionPipeline(OpenAlexCollector(client), use_web=use_web, resume=resume)
         summary = pipeline.run(limit=limit)
         print_header("Veri Toplama Tamamlandı")
         print(f"Üniversite: {summary.university_count} | Akademisyen: {summary.academic_count} | Alan: {summary.area_count}")
@@ -112,7 +113,7 @@ def _run_gui() -> None:
 
 def main() -> None:
     """Argümanları okuyup ilgili işlemi başlatır."""
-    if load_dotenv is not None: load_dotenv()  # .env varsa OPENALEX_MAILTO / OPENALEX_API_KEY ayarlarını yükler
+    if load_dotenv is not None: load_dotenv(override=True)  # .env güncellendiğinde yeni API anahtarını kesin yükler
     args = build_arg_parser().parse_args()
     command = args.command or "menu"  # Alt komut verilmezse varsayılan olarak menüyü aç
     # Alt komutsuz (python main.py) çalışmada args.data olmayacağı için varsayılanı güvenli al
@@ -120,7 +121,7 @@ def main() -> None:
 
     try:
         if command == "menu": _run_menu(data_path)
-        elif command == "collect": _run_collect(args.limit, not args.no_web)
+        elif command == "collect": _run_collect(args.limit, not args.no_web, args.resume)
         elif command == "benchmark": _run_benchmark(data_path, args.repeat)
         elif command == "visualize": _run_visualize(data_path, args.max_nodes)
         elif command == "gui": _run_gui()

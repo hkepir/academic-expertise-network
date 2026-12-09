@@ -51,6 +51,10 @@ class OpenAlexClient:
         if resolved_mailto: self._default_params["mailto"] = resolved_mailto
         if resolved_key: self._default_params["api_key"] = resolved_key
 
+        # Günlük API kotası (HTTP 429) dolduğunda kalan yüzlerce istekte beklememek için devre kesici
+        self.quota_exhausted: bool = False
+        self._consecutive_429: int = 0
+
     def _mask(self, text: object) -> str:
         """Log ve hata mesajlarında API anahtarını *** ile gizler (URL'de açıkça görünmesin)."""
         message = str(text)
@@ -61,20 +65,35 @@ class OpenAlexClient:
     # Düşük seviye
     # ------------------------------------------------------------------ #
     def _get(self, endpoint: str, params: dict | None = None) -> dict:
-        """Tek bir GET isteği yapar; 429/5xx için yeniden dener.
+        """Tek bir GET isteği yapar; geçici 429/5xx için yeniden dener.
 
-        Raises:
-            CollectorError: Tüm denemeler başarısız olursa.
+        Günlük kota bittiğinde `quota_exhausted` bayrağını açarak kalan istekleri beklemeden keser.
         """
+        if self.quota_exhausted:
+            raise CollectorError("OpenAlex günlük API kotası dolduğu için istek beklemeden atlandı.")
+
         url = f"{self.base_url}/{endpoint.lstrip('/')}"
         merged = {**self._default_params, **(params or {})}
+        last_status = 0
 
         for attempt in range(1, self.max_retries + 1):
             try:
                 if self.delay > 0: time.sleep(self.delay)
                 resp = self.session.get(url, params=merged, timeout=sabitler.REQUEST_TIMEOUT_SECONDS)
+                last_status = resp.status_code
 
-                if resp.status_code == 200: return resp.json()
+                if resp.status_code == 200:
+                    self._consecutive_429 = 0
+                    return resp.json()
+
+                # Yanıt metni veya Retry-After günlük kota bittiğini söylüyorsa hiç beklemeden kes
+                if resp.status_code == 429:
+                    body_lower = resp.text.lower()
+                    retry_after = int(resp.headers.get("Retry-After", "0") or 0)
+                    if retry_after > 60 or any(w in body_lower for w in ("daily", "credit", "budget", "quota", "insufficient", "per day")):
+                        self.quota_exhausted = True
+                        logger.error("OpenAlex günlük API kotası doldu! Kalan istekler beklemeden durduruluyor.")
+                        raise CollectorError(self._mask(f"OpenAlex günlük API kotası doldu: {resp.text[:200]}"))
 
                 if resp.status_code == 429 or resp.status_code >= 500:
                     wait = 2**attempt
@@ -89,6 +108,12 @@ class OpenAlexClient:
                 wait = 2**attempt
                 logger.warning("İstek hatası (%s) -> %ds sonra denenecek", self._mask(exc), wait)
                 time.sleep(wait)
+
+        if last_status == 429:
+            self._consecutive_429 += 1
+            if self._consecutive_429 >= 2:
+                self.quota_exhausted = True
+                logger.error("Üst üste kalıcı HTTP 429 alındı; günlük kota dolmuş kabul edilerek devre kesici açıldı.")
 
         raise CollectorError(self._mask(f"OpenAlex isteği tüm denemelerde başarısız oldu: {url}"))
 
@@ -131,15 +156,13 @@ class OpenAlexClient:
         institution_id: str,
         field_id: str | None = sabitler.OPENALEX_CS_FIELD_ID,
         max_results: int | None = None,
-        min_works: int = 10,  # 1-2 makaleli tez öğrencilerini API seviyesinde elemek için yayın alt sınırı
+        min_works: int = 10,
+        use_affiliations: bool = False,
     ) -> Iterator[dict]:
-        """Kuruma bağlı (ve isteğe bağlı olarak CS alanında çalışan) yazarları getirir.
-
-        Örnek filtre: last_known_institutions.id:<inst_id>,topics.field.id:<field_id>
-        (Filtre adlarını OpenAlex dokümantasyonundan doğrulayın.)
-        """
+        """Kuruma bağlı (ve isteğe bağlı olarak CS alanında çalışan) yazarları toplu getirir."""
         clean_inst = institution_id.rsplit("/", 1)[-1]
-        filters = [f"last_known_institutions.id:{clean_inst}"]
+        inst_field = "affiliations.institution.id" if use_affiliations else "last_known_institutions.id"
+        filters = [f"{inst_field}:{clean_inst}"]
         if field_id:
             field_ref = field_id if str(field_id).startswith("fields/") else f"fields/{field_id}"
             filters.append(f"topics.field.id:{field_ref}")
@@ -148,12 +171,27 @@ class OpenAlexClient:
         params = {"filter": ",".join(filters), "sort": "cited_by_count:desc"}
         yield from self.paginate("authors", params, max_results=max_results)
 
-    def search_author(self, name: str, institution_id: str | None = None) -> list[dict]:
-        """Ad (+ kurum) ile yazar arar. Web'den gelen hocayı OpenAlex'te bulmak için."""
+    def search_author(
+        self,
+        name: str,
+        institution_id: str | None = None,
+        use_affiliations: bool = False,
+    ) -> list[dict]:
+        """Ad (+ kurum) ile yazar arar. Web'den gelen hocayı OpenAlex'te bulmak için.
+
+        Args:
+            name: Aranacak akademisyen adı.
+            institution_id: OpenAlex kurum kimliği (ör. "I48912391").
+            use_affiliations: False ise yalnızca son yayındaki kuruma (`last_known_institutions.id`),
+                True ise yazarın tüm yayın geçmişindeki kurumlara (`affiliations.institution.id`) bakar.
+        """
         params: dict[str, str] = {"search": name}
         if institution_id:
             clean_inst = institution_id.rsplit("/", 1)[-1]
-            params["filter"] = f"last_known_institutions.id:{clean_inst}"
+            # Son makalesinde TÜBİTAK veya ziyaretçi kurum görünen kadrolu hocaları kaçırmamak için
+            # ikinci aşamada affiliations.institution.id filtresi kullanılır.
+            inst_field = "affiliations.institution.id" if use_affiliations else "last_known_institutions.id"
+            params["filter"] = f"{inst_field}:{clean_inst}"
         return self._get("authors", params).get("results") or []
 
     def get_author(self, author_id: str) -> dict:
