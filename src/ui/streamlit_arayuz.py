@@ -8,18 +8,25 @@ CLI ile aynı AppContext / QueryService kullanılır (`st.cache_resource` ile ö
 
 from __future__ import annotations
 
+import sys
 from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 import streamlit as st
 
+# `streamlit run src/ui/streamlit_arayuz.py` ile doğrudan açılınca proje kökü Python yolunda olmaz;
+# `src` modülleri bulunsun diye eklenir (python main.py gui ile açılınca zaten vardır)
+_PROJECT_ROOT = str(Path(__file__).resolve().parents[2])
+if _PROJECT_ROOT not in sys.path:
+    sys.path.insert(0, _PROJECT_ROOT)
+
 from src import sabitler
 from src.analysis.alanlar_arasi_iliski import AreaHierarchy
 from src.analysis.community import analyze_communities, detect_communities
 from src.analysis.performans import run_similarity_benchmark, save_results_csv
 from src.models import Academic
-from src.ui.bicimlendiriciler import format_academic, format_path
+from src.ui.bicimlendiriciler import format_academic, format_number, format_path
 from src.utils.exceptions import EntityNotFoundError, ProjectError
 from src.utils.metin_isleme import slugify, to_search_key
 from src.visualization.interactive import build_interactive_html, build_university_view
@@ -46,10 +53,22 @@ def _academics_rows(academics: list[Academic]) -> list[dict]:
             "Unvan": a.title or "-",
             "Üniversite": a.university,
             "Bölüm": a.department or "-",
-            "Alanlar": ", ".join(sorted(a.areas)) or "-",
+            "Alanlar": sorted(a.areas),  # Liste: tabloda virgüllü uzun metin yerine etiketler halinde görünür
         }
         for a in academics
     ]
+
+
+# Liste sütunları etiket (chip) olarak, puanlar hep 3 ondalıkla gösterilir; tabloda olmayan sütunun ayarı yok sayılır
+_COLUMNS = {
+    **{name: st.column_config.ListColumn(name, width="large") for name in ("Alanlar", "Akademisyenler", "Üniversiteler")},
+    **{name: st.column_config.NumberColumn(name, format="%.3f") for name in ("Jaccard", "Skor")},
+}
+
+
+def _table(rows: list[dict]) -> None:
+    """Tüm tablolar aynı biçimde çizilsin diye ortak st.dataframe çağrısı."""
+    st.dataframe(rows, width="stretch", hide_index=True, column_config=_COLUMNS)
 
 
 _PLACEHOLDER = "Yazarak arayın..."
@@ -82,6 +101,15 @@ def _run_safe(action: Callable[[], None]) -> None:
     except NotImplementedError: st.warning("Bu özelliğin arka plan modülü henüz tamamlanmadı.")
 
 
+@st.cache_data(show_spinner=False)
+def _bar_chart_png(items: tuple[tuple[str, int], ...], title: str, file_name: str) -> bytes:
+    """Çubuk grafiği aynı veri için yalnızca bir kez çizer (her tıklamada yeniden çizilmesin diye önbellek).
+
+    PNG baytları döndürülür; böylece dosya sonradan başka bir çizimle değişse de ekrandaki görsel doğru kalır.
+    """
+    return plot_top_degrees(list(items), title, sabitler.FIGURES_DIR / file_name).read_bytes()
+
+
 def _show_interactive(html: str, file_name: str) -> None:
     """Etkileşimli grafı sayfaya gömer ve altına indirme düğmesi koyar (diske dosya yazılmaz)."""
     st.iframe(html, height=665)
@@ -111,13 +139,13 @@ def _view_search(ctx: AppContext) -> None:
 
     t1, t2, t3 = st.tabs([f"Akademisyenler ({len(academics)})", f"Üniversiteler ({len(universities)})", f"Alanlar ({len(areas)})"])
     with t1:
-        st.dataframe(_academics_rows(academics), width="stretch", hide_index=True)
+        _table(_academics_rows(academics))
     with t2:
         rows = [{"Üniversite": u, "Akademisyen Sayısı": len(ctx.queries.academics_in_university(u))} for u in universities]
-        st.dataframe(rows, width="stretch", hide_index=True)
+        _table(rows)
     with t3:
         rows = [{"Alan": area, "Akademisyen Sayısı": len(ctx.queries.academics_in_area(area))} for area in areas]
-        st.dataframe(rows, width="stretch", hide_index=True)
+        _table(rows)
 
 
 def _view_academic(ctx: AppContext) -> None:
@@ -128,13 +156,13 @@ def _view_academic(ctx: AppContext) -> None:
         if st.button("Sorgula", key="btn_area") and area:
             results = ctx.queries.academics_in_area(area)
             st.caption(f"{len(results)} akademisyen bulundu")
-            st.dataframe(_academics_rows(results), width="stretch", hide_index=True)
+            _table(_academics_rows(results))
 
     with t2:
         acc = _pick_academic(ctx, "Akademisyen", key="q_acad_areas")
         if st.button("Alanları Göster", key="btn_acad_areas") and acc:
             areas = ctx.queries.areas_of_academic(_query_key(acc))
-            st.dataframe([{"#": i, "Çalışma Alanı": a} for i, a in enumerate(areas, 1)], width="stretch", hide_index=True)
+            _table([{"#": i, "Çalışma Alanı": a} for i, a in enumerate(areas, 1)])
 
     with t3:
         col1, col2 = st.columns([3, 1])
@@ -143,7 +171,7 @@ def _view_academic(ctx: AppContext) -> None:
         if st.button("Benzerleri Bul", key="btn_sim_acad") and acc:
             results = ctx.queries.similar_academics(_query_key(acc), top_n=int(top_n))
             rows = [{"Akademisyen": a.name, "Üniversite": a.university, "Jaccard": round(s, 3)} for a, s in results]
-            st.dataframe(rows, width="stretch", hide_index=True)
+            _table(rows)
 
     with t4:
         interests = st.multiselect("İlgi alanlarınız", ctx.queries.list_areas(), accept_new_options=True,
@@ -156,8 +184,8 @@ def _view_academic(ctx: AppContext) -> None:
             if not interests: st.warning("En az bir ilgi alanı seçin veya yazın.")
             else:
                 results = ctx.queries.recommend_advisors(interests, university=uni, top_n=int(top_n), use_hierarchy=use_hierarchy)
-                rows = [{"Akademisyen": a.name, "Üniversite": a.university, "Skor": round(s, 3), "Alanlar": ", ".join(sorted(a.areas))} for a, s in results]
-                st.dataframe(rows, width="stretch", hide_index=True)
+                rows = [{"Akademisyen": a.name, "Üniversite": a.university, "Skor": round(s, 3), "Alanlar": sorted(a.areas)} for a, s in results]
+                _table(rows)
 
 
 def _view_university(ctx: AppContext) -> None:
@@ -168,7 +196,7 @@ def _view_university(ctx: AppContext) -> None:
         if st.button("Listele", key="btn_uni") and uni:
             results = ctx.queries.academics_in_university(uni)
             st.caption(f"{len(results)} akademisyen bulundu")
-            st.dataframe(_academics_rows(results), width="stretch", hide_index=True)
+            _table(_academics_rows(results))
 
     with t2:
         uni_filter = st.selectbox("Üniversite filtresi", ctx.queries.list_universities(), index=None, placeholder="Tüm üniversiteler", key="q_top_uni")
@@ -178,27 +206,27 @@ def _view_university(ctx: AppContext) -> None:
             for u, items in data.items():
                 uni_academics = ctx.queries.academics_in_university(u)
                 for area, cnt in items:
-                    names = ", ".join(a.name for a in uni_academics if area in a.areas)
+                    names = [a.name for a in uni_academics if area in a.areas]
                     rows.append({"Üniversite": u, "Alan": area, "Hoca Sayısı": cnt, "Akademisyenler": names})
-            st.dataframe(rows, use_container_width=True, hide_index=True)
+            _table(rows)
 
     with t3:
         method = st.selectbox("Benzerlik yöntemi", ["cosine", "jaccard"], key="sel_uni_sim")
         if st.button("Üniversiteleri Karşılaştır", key="btn_uni_sim"):
             rows = [{"1. Üniversite": u1, "2. Üniversite": u2, "Skor": round(s, 3)} for u1, u2, s in ctx.queries.similar_universities(top_n=10, method=method)]
-            st.dataframe(rows, width="stretch", hide_index=True)
+            _table(rows)
 
     with t4:
         top_n = st.number_input("Çift sayısı", min_value=1, max_value=30, value=10, key="n_cross")
         if st.button("İşbirliği Önerilerini Göster", key="btn_cross"):
             rows = [{"1. Akademisyen": format_academic(a), "2. Akademisyen": format_academic(b), "Jaccard": round(s, 3)} for a, b, s in ctx.queries.cross_university_pairs(top_n=int(top_n))]
-            st.dataframe(rows, width="stretch", hide_index=True)
+            _table(rows)
 
     with t5:
         max_uni = st.number_input("En fazla üniversite sayısı", min_value=1, max_value=10, value=2, key="n_rare")
         if st.button("Nadir Alanları Listele", key="btn_rare"):
-            rows = [{"Alan": area, "Üniversite Sayısı": len(unis), "Üniversiteler": ", ".join(unis)} for area, unis in ctx.queries.rare_areas(max_universities=int(max_uni))]
-            st.dataframe(rows, width="stretch", hide_index=True)
+            rows = [{"Alan": area, "Üniversite Sayısı": len(unis), "Üniversiteler": list(unis)} for area, unis in ctx.queries.rare_areas(max_universities=int(max_uni))]
+            _table(rows)
 
 
 def _view_graph_analysis(ctx: AppContext) -> None:
@@ -210,11 +238,18 @@ def _view_graph_analysis(ctx: AppContext) -> None:
         with col2: acc_b = _pick_academic(ctx, "2. Akademisyen", key="q_path_b")
         if st.button("En Kısa Yolu Bul", key="btn_path") and acc_a and acc_b:
             steps = ctx.queries.shortest_path(_query_key(acc_a), _query_key(acc_b))
-            if not steps: st.warning("Bu iki akademisyen arasında bağlantı yolu bulunamadı.")
+            if not steps:
+                st.session_state["res_path"] = None
             else:
-                st.success(f"Mesafe ({len(steps) - 1} adım): {format_path(steps)}")
                 image = draw_path(ctx.graphs.academic_area, [s.node_id for s in steps], sabitler.FIGURES_DIR / "shortest_path.png")
-                st.image(str(image), width="stretch")
+                st.session_state["res_path"] = (f"Mesafe ({len(steps) - 1} adım): {format_path(steps)}", image.read_bytes())
+        # Sonuç saklanır: başka bir ayara dokununca (sayfa yeniden çalışınca) kaybolmaz
+        if "res_path" in st.session_state:
+            if st.session_state["res_path"] is None: st.warning("Bu iki akademisyen arasında bağlantı yolu bulunamadı.")
+            else:
+                text, image_bytes = st.session_state["res_path"]
+                st.success(text)
+                st.image(image_bytes, width="stretch")
 
     with t2:
         top_n = st.slider("Listelenecek kayıt sayısı", min_value=3, max_value=30, value=10, key="s_central")
@@ -224,19 +259,19 @@ def _view_graph_analysis(ctx: AppContext) -> None:
         with col1:
             st.subheader("En Çok Alanda Çalışanlar")
             rows = [{"Akademisyen": a.name, "Üniversite": a.university, "Alan Sayısı": deg} for a, deg in acads]
-            st.dataframe(rows, width="stretch", hide_index=True)
-            acad_chart = plot_top_degrees([(a.name, deg) for a, deg in acads], f"En Çok Alanda Çalışan İlk {top_n} Akademisyen", sabitler.FIGURES_DIR / "top_academics.png")
-            st.image(str(acad_chart), width="stretch")
+            _table(rows)
+            acad_chart = _bar_chart_png(tuple((a.name, deg) for a, deg in acads), f"En Çok Alanda Çalışan İlk {top_n} Akademisyen", "top_academics.png")
+            st.image(acad_chart, width="stretch")
         with col2:
             st.subheader("En Popüler Alanlar")
             rows = [{"Alan": area, "Akademisyen Sayısı": deg} for area, deg in areas]
-            st.dataframe(rows, width="stretch", hide_index=True)
-            area_chart = plot_top_degrees(areas, f"En Popüler İlk {top_n} Alan", sabitler.FIGURES_DIR / "top_areas.png")
-            st.image(str(area_chart), width="stretch")
+            _table(rows)
+            area_chart = _bar_chart_png(tuple(areas), f"En Popüler İlk {top_n} Alan", "top_areas.png")
+            st.image(area_chart, width="stretch")
 
     with t3:
         summary = ctx.queries.component_summary()
-        st.dataframe([{"Özellik": k, "Değer": str(v)} for k, v in summary.items()], width="stretch", hide_index=True)
+        _table([{"Özellik": k, "Değer": str(v)} for k, v in summary.items()])
 
     with t4:
         repeat = st.number_input("Her boyut için tekrar sayısı", min_value=1, max_value=10, value=sabitler.BENCHMARK_REPEAT, key="n_bench")
@@ -254,7 +289,7 @@ def _view_graph_analysis(ctx: AppContext) -> None:
                 }
                 for r in results
             ]
-            st.dataframe(rows, width="stretch", hide_index=True)
+            _table(rows)
             st.caption(f"Sonuçlar kaydedildi: {sabitler.BENCHMARK_RESULTS_FILE}")
             chart = plot_benchmark(results, sabitler.FIGURES_DIR / "benchmark.png")
             st.image(str(chart), width="stretch")
@@ -303,9 +338,17 @@ def _view_graph_analysis(ctx: AppContext) -> None:
                 academic_ids = [f"{sabitler.ACADEMIC_PREFIX}{a.id}" for a in ctx.queries.academics_in_university(target)]
                 view = build_university_view(ctx.graphs.academic_area, target, academic_ids)
                 html = build_interactive_html(view, center=f"{sabitler.UNIVERSITY_PREFIX}{target}", radius=2, full_graph=ctx.graphs.academic_area)
-            _show_interactive(html, f"{Path(path).stem}.html")  # İndirilen dosya PNG ile aynı adı taşır
+            # İndirilen dosya PNG ile aynı adı taşır
+            st.session_state["res_vis"] = (html, f"{Path(path).stem}.html", Path(path).read_bytes(), str(path))
+
+        # Son çizim saklanır: başka bir ayara dokununca (sayfa yeniden çalışınca) graf kaybolmaz
+        if "res_vis" in st.session_state:
+            html, file_name, png_bytes, png_path = st.session_state["res_vis"]
+            st.caption(f"Son çizim: {file_name.removesuffix('.html')}")
+            _show_interactive(html, file_name)
             with st.expander("Rapor için kaydedilen statik PNG görseli"):
-                st.image(str(path), width="stretch")
+                st.image(png_bytes, width="stretch")
+                st.caption(f"Kayıt yeri: {png_path}")
 
 
 def _build_area_tree_lines(hierarchy: AreaHierarchy, area: str, prefix: str = "", is_last: bool = True, is_root: bool = True) -> list[str]:
@@ -345,7 +388,9 @@ def _view_community_network(ctx: AppContext) -> None:
             if acc:
                 center, out_name = f"{sabitler.ACADEMIC_PREFIX}{acc.id}", f"streamlit_{acc.id}.html"
             html = build_interactive_html(ctx.graphs.academic_similarity, center=center, max_nodes=int(count), max_edges=500)
-            _show_interactive(html, out_name)
+            st.session_state["res_pyvis"] = (html, out_name)
+        if "res_pyvis" in st.session_state:  # Başka bir ayara dokununca graf kaybolmasın
+            _show_interactive(*st.session_state["res_pyvis"])
 
     with t2:
         method = st.selectbox("Yöntem", ["louvain", "greedy"], key="sel_comm")
@@ -353,7 +398,7 @@ def _view_community_network(ctx: AppContext) -> None:
             communities = detect_communities(ctx.graphs.academic_similarity, method=method)
             infos = analyze_communities(communities, ctx.academics)
             rows = [{"Topluluk": c.index, "Kişi": c.size, "Üniversite": c.university_count, "Baskın Alanlar": ", ".join(f"{a} ({n})" for a, n in c.top_areas[:3])} for c in infos]
-            st.dataframe(rows, width="stretch", hide_index=True)
+            _table(rows)
             cross_count = sum(1 for c in infos if c.university_count > 1)
             st.info(f"Üniversite sınırlarını aşan topluluk sayısı: {cross_count} / {len(infos)}")
 
@@ -368,6 +413,30 @@ def _view_community_network(ctx: AppContext) -> None:
             for root in roots:
                 tree_lines.extend(_build_area_tree_lines(hierarchy, root))
             st.code("\n".join(tree_lines), language="text")
+
+
+def _show_data_report(ctx: AppContext) -> None:
+    """Kenar çubuğu: dar alana sığan özet + küçük tablolar (satır satır uyarılar rapor dosyasında kalır)."""
+    report = ctx.load_report
+    with st.sidebar.expander("Veri Raporu ve Graf Özetleri"):
+        st.caption(
+            f"{Path(report.source).name} · {format_number(report.valid_rows)} geçerli · "
+            f"{report.invalid_rows} atlanan · {format_number(len(report.warnings))} uyarı"
+        )
+        st.markdown("**Eksik bilgi** (kayıtlar atlanmadı)")
+        missing = [("Unvan", report.missing_title), ("Bölüm", report.missing_department), ("Çalışma alanı", report.missing_areas)]
+        _table([
+            {"Bilgi": name, "Boş": count, "Oran": f"%{round(100 * count / max(report.valid_rows, 1))}"}
+            for name, count in missing
+        ])
+        if report.openalex_only_universities:
+            st.markdown(f"**Yalnızca OpenAlex verisi olanlar** ({len(report.openalex_only_universities)})")
+            st.caption("Web kadro sayfası okunamadığı için unvan/bölüm yok.")
+            st.markdown("\n".join(f"- {university}" for university in report.openalex_only_universities))
+        graphs = [ctx.graphs.academic_area, ctx.graphs.academic_similarity, ctx.graphs.area, ctx.graphs.university_area]
+        st.markdown("**Graflar**")
+        _table([{"Graf": g.name, "Düğüm": format_number(g.node_count), "Kenar": format_number(g.edge_count)} for g in graphs])
+        st.caption(f"Satır satır uyarılar: {sabitler.LOAD_REPORT_FILE.relative_to(sabitler.BASE_DIR).as_posix()}")
 
 
 _VIEWS: dict[str, Callable[[AppContext], None]] = {
@@ -393,9 +462,7 @@ def main() -> None:
         st.error(f"Uygulama bağlamı yüklenemedi: {exc}")
         st.stop()
 
-    with st.sidebar.expander("Veri Yükleme Raporu ve Graf Özetleri"):
-        st.text(ctx.load_report.summary())
-        st.text("\n".join(ctx.graphs.summaries()))
+    _show_data_report(ctx)
 
     # Üst özet metrikleri
     m1, m2, m3 = st.columns(3)

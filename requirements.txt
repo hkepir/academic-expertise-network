@@ -4,15 +4,16 @@ beautifulsoup4>=4.12
 selenium>=4.20
 
 # --- Görselleştirme (graf yapısı kendi sınıfımızla kurulur; NetworkX sadece çizim/bonus için) ---
-networkx>=3.2
+networkx>=3.4          # forceatlas2_layout: 500+ düğümü scipy olmadan yerleştirir
 matplotlib>=3.8
 
 # --- Bonus ---
 pyvis>=0.3
-streamlit>=1.35
+streamlit>=1.68        # st.iframe ve indirme düğmesinde on_click="ignore"
 
 # --- Yardımcı ---
 python-dotenv>=1.0
+colorama>=0.4          # Giriş ekranı renkleri (Windows terminali)
 
 # --- Test ---
 pytest>=8.0

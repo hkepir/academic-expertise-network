@@ -17,13 +17,17 @@ copy .env.example .env         # OPENALEX_MAILTO değerini doldurun
 ## Kullanım
 
 ```bash
-python main.py collect      # OpenAlex + web scraping ile veri topla
-python main.py              # Komut satırı menüsü
-python main.py benchmark    # Benzerlik performans testi
-python main.py visualize    # Graf görselleri
+python main.py              # Giriş ekranı: aşağıdaki komutlar numarayla (parametreler sorulur) veya yazılarak seçilir
+python main.py menu         # Komut satırı sorgu menüsü (16 sorgu)
+python main.py collect      # OpenAlex + web scraping ile veri topla (--limit N, --no-web, --resume)
+python main.py benchmark    # Benzerlik performans testi (--repeat N)
+python main.py visualize    # Genel ağ görselleri, PNG (--graph akademisyen-alan|benzerlik|alan|universite-alan|hepsi, --max-nodes N)
 python main.py gui          # (Bonus) Streamlit arayüzü
 pytest                      # Testler
 ```
+
+Görseller `output/figures`, raporlar `output/reports` altına kaydedilir. CLI sorgu menüsündeki 13. seçenek grafları
+terminalde metin olarak gösterir; 16. seçenek etkileşimli grafı (HTML) tarayıcıda açar.
 
 ## Proje yapısı
 
