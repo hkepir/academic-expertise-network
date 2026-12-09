@@ -21,10 +21,10 @@ Menü:
     10) Üniversiteler arası işbirliği önerisi
     11) Nadir alanlar
     12) Danışman önerisi
-    13) Görselleştirme (genel ağ / alt graf)
+    13) Graf görünümü (metin: genel / yakın çevre)
     14) Performans testi
     15) Veri yükleme raporu ve graf özetleri
-    16) (Bonus) Etkileşimli graf / topluluk tespiti
+    16) Etkileşimli graf / topluluk tespiti
      0) Çıkış
 """
 
@@ -38,11 +38,20 @@ from src.analysis.alanlar_arasi_iliski import AreaHierarchy
 from src.analysis.community import analyze_communities, detect_communities
 from src.analysis.performans import run_similarity_benchmark, save_results_csv
 from src.models import Academic
-from src.ui.bicimlendiriciler import format_academic, format_path, format_table, print_error, print_header
+from src.graph.graf_olusturucu import academic_node, area_node, university_node
+from src.ui.bicimlendiriciler import (
+    format_academic,
+    format_graph_overview,
+    format_neighborhood_tree,
+    format_number,
+    format_path,
+    format_table,
+    print_error,
+    print_header,
+)
 from src.utils.exceptions import EntityNotFoundError, ProjectError
 from src.utils.metin_isleme import slugify
 from src.visualization.interactive import build_university_view, export_interactive
-from src.visualization.static_plots import draw_ego_graph, draw_full_graph
 
 if TYPE_CHECKING:
     from src.uygulama_baglami import AppContext
@@ -51,10 +60,15 @@ if TYPE_CHECKING:
 class CLIApp:
     """Menü tabanlı komut satırı uygulaması."""
 
-    def __init__(self, context: AppContext) -> None:
-        """Menü seçeneklerini {anahtar: (açıklama, handler)} sözlüğüne kaydeder."""
+    def __init__(self, context: AppContext, from_start_screen: bool = False) -> None:
+        """Menü seçeneklerini {anahtar: (açıklama, handler)} sözlüğüne kaydeder.
+
+        `from_start_screen=True` ise (python main.py giriş ekranından açıldıysa) "0" programı
+        kapatmak yerine giriş ekranına döner.
+        """
         self.context = context
         self._running = True
+        self._from_start_screen = from_start_screen
         self._menu: dict[str, tuple[str, Callable[[], None]]] = {
             "1": ("Bir alanda çalışan akademisyenler", self.handle_academics_in_area),
             "2": ("Bir akademisyenin alanları", self.handle_areas_of_academic),
@@ -68,11 +82,11 @@ class CLIApp:
             "10": ("Üniversiteler arası işbirliği önerisi", self.handle_cross_university),
             "11": ("Nadir alanlar", self.handle_rare_areas),
             "12": ("Danışman önerisi", self.handle_advisor_recommendation),
-            "13": ("Görselleştirme (genel ağ / alt graf)", self.handle_visualization),
+            "13": ("Graf görünümü (metin: genel / yakın çevre)", self.handle_visualization),
             "14": ("Performans testi", self.handle_benchmark),
             "15": ("Veri yükleme raporu ve graf özetleri", self.handle_report),
             "16": ("(Bonus) Etkileşimli graf / topluluk tespiti", self.handle_bonus),
-            "0": ("Çıkış", self._exit),
+            "0": ("Giriş ekranına dön" if from_start_screen else "Çıkış", self._exit),
         }
 
     def run(self) -> None:
@@ -93,7 +107,7 @@ class CLIApp:
 
     def _exit(self) -> None:
         self._running = False
-        print("\nProgramdan çıkılıyor. İyi çalışmalar!")
+        print("\nGiriş ekranına dönülüyor..." if self._from_start_screen else "\nProgramdan çıkılıyor. İyi çalışmalar!")
 
     def _safe_call(self, handler: Callable[[], None]) -> None:
         """Handler'ı çalıştırır; hatalarda programın çökmesini engeller."""
@@ -174,7 +188,8 @@ class CLIApp:
         print(format_table(["#", "Çalışma Alanı"], rows))
 
     def handle_academics_in_university(self) -> None:
-        uni = self._ask("Üniversite adı")
+        # Kısa yazımı ("BTÜ", "Bursa Teknik") başlıkta tam ada çevir
+        uni = self.context.queries.find_university(self._ask("Üniversite adı (ör. Bursa Teknik, BTÜ)"))
         results = self.context.queries.academics_in_university(uni)
         print_header(f"{uni} Akademisyenleri ({len(results)})")
         rows = [[a.name, a.title, a.department, ", ".join(sorted(a.areas))] for a in results]
@@ -278,37 +293,42 @@ class CLIApp:
     # Menü işleyicileri (13-16: Görselleştirme, performans, rapor, bonus)
     # ------------------------------------------------------------------ #
     def handle_visualization(self) -> None:
-        print_header("Graf Görselleştirme")
-        print("  1) Tüm ağın genel görünümü (Akademisyen–Alan)")
-        print("  2) Akademisyen yakın çevresi (alt graf)")
-        print("  3) Alan yakın çevresi (alt graf)")
-        print("  4) Üniversite yakın çevresi (alt graf)")
+        """Grafları PNG kaydetmeden terminalde metin olarak gösterir (PNG için: python main.py visualize)."""
+        print_header("Graf Görünümü (metin)")
+        print("  1) Genel görünüm (4 graftan biri)")
+        print("  2) Akademisyen yakın çevresi")
+        print("  3) Alan yakın çevresi")
+        print("  4) Üniversite yakın çevresi")
         choice = self._ask("Seçiminiz (1-4)")
-        sabitler.FIGURES_DIR.mkdir(parents=True, exist_ok=True)  # output/figures yoksa oluştur
+        graphs = self.context.graphs
 
         if choice == "1":
-            max_nodes = self._ask_int("En fazla kaç düğüm çizilsin", default=100)  # TODO: Gerçek graf boyutuna göre varsayılan 100 değeri değiştirilebilir
-            path = draw_full_graph(self.context.graphs.academic_area, sabitler.FIGURES_DIR / "full_graph.png", max_nodes=max_nodes)
-        elif choice == "2":
+            options = {"1": graphs.academic_area, "2": graphs.academic_similarity, "3": graphs.area, "4": graphs.university_area}
+            for key, graph in options.items(): print(f"  {key}) {graph.name} grafı ({format_number(graph.node_count)} düğüm, {format_number(graph.edge_count)} bağlantı)")
+            graph = options.get(self._ask("Graf (1-4)"))
+            if graph is None:
+                print_error("Geçersiz graf seçimi. Lütfen 1-4 arası bir numara girin.")
+                return
+            print_header(f"{graph.name} Grafı — Genel Görünüm")
+            print(format_graph_overview(graph))
+            return
+
+        if choice == "2":
             acc = self._choose_academic("Akademisyen adı")
-            radius = self._ask_int("Komşuluk yarıçapı (1 veya 2)", default=1)  # TODO: Varsayılan yarıçap ve hedef graf türü isteğe göre değiştirilebilir
-            # NOT: graf_olusturucu.academic_node tamamlandığında f"{sabitler.ACADEMIC_PREFIX}..." yerine kullanılabilir
-            path = draw_ego_graph(self.context.graphs.academic_area, f"{sabitler.ACADEMIC_PREFIX}{acc.id}", sabitler.FIGURES_DIR / f"ego_{acc.id}.png", radius=radius)
+            graph, center, title, unit = graphs.academic_area, academic_node(acc.id), format_academic(acc), ""
         elif choice == "3":
             area = self.context.queries.find_area(self._ask("Alan adı"))
-            radius = self._ask_int("Komşuluk yarıçapı (1 veya 2)", default=1)
-            # NOT: graf_olusturucu.area_node tamamlandığında f"{sabitler.AREA_PREFIX}..." yerine kullanılabilir
-            path = draw_ego_graph(self.context.graphs.academic_area, f"{sabitler.AREA_PREFIX}{area}", sabitler.FIGURES_DIR / f"area_{slugify(area)}.png", radius=radius)
+            graph, center, title, unit = graphs.academic_area, area_node(area), area, ""
         elif choice == "4":
-            uni = self.context.queries.find_university(self._ask("Üniversite adı"))
-            radius = self._ask_int("Komşuluk yarıçapı (1 veya 2)", default=1)
-            # NOT: graf_olusturucu.university_node tamamlandığında f"{sabitler.UNIVERSITY_PREFIX}..." yerine kullanılabilir
-            path = draw_ego_graph(self.context.graphs.university_area, f"{sabitler.UNIVERSITY_PREFIX}{uni}", sabitler.FIGURES_DIR / f"uni_{slugify(uni)}.png", radius=radius)
+            uni = self.context.queries.find_university(self._ask("Üniversite adı (ör. Bursa Teknik, BTÜ)"))
+            graph, center, title, unit = graphs.university_area, university_node(uni), uni, "hoca"
         else:
             print_error("Geçersiz seçim. Lütfen 1-4 arası bir numara girin.")
             return
 
-        print(f"\nGörsel kaydedildi: {path}")
+        radius = min(self._ask_int("Komşuluk yarıçapı (1 veya 2)", default=1), 2)
+        print_header(f"{title} — Yakın Çevre ({radius} adım, {graph.name} grafı)")
+        print(format_neighborhood_tree(graph, center, radius=radius, unit=unit))
 
     def handle_benchmark(self) -> None:
         repeat = self._ask_int("Her boyut için tekrar sayısı", default=sabitler.BENCHMARK_REPEAT)
@@ -376,23 +396,23 @@ class CLIApp:
             center, out_name = None, "interactive_similarity.html"
             if name:
                 acc = self._choose_academic("", name=name)  # Aynı adda birden fazla kişi varsa seçtirir
-                center, out_name = f"{sabitler.ACADEMIC_PREFIX}{acc.id}", f"interactive_{acc.id}.html"
+                center, out_name = academic_node(acc.id), f"interactive_{acc.id}.html"
             count = self._ask_int("Kaç hoca gösterilsin", default=60)
             path = export_interactive(graphs.academic_similarity, sabitler.INTERACTIVE_DIR / out_name, center=center, open_browser=True, max_nodes=count, max_edges=500)
         elif choice == "2":
             acc = self._choose_academic("Akademisyen adı")
             radius = self._ask_int("Komşuluk yarıçapı (1 veya 2)", default=2)
-            center = f"{sabitler.ACADEMIC_PREFIX}{acc.id}"
+            center = academic_node(acc.id)
             path = export_interactive(graphs.academic_area, sabitler.INTERACTIVE_DIR / f"interactive_ego_{acc.id}.html", center=center, radius=radius, open_browser=True)
         elif choice == "3":
             area = self.context.queries.find_area(self._ask("Alan adı"))
-            center = f"{sabitler.AREA_PREFIX}{area}"
+            center = area_node(area)
             path = export_interactive(graphs.academic_area, sabitler.INTERACTIVE_DIR / f"interactive_area_{slugify(area)}.html", center=center, open_browser=True)
         elif choice == "4":
             uni = self.context.queries.find_university(self._ask("Üniversite adı (ör. Bursa Teknik, BTÜ)"))
-            academic_ids = [f"{sabitler.ACADEMIC_PREFIX}{a.id}" for a in self.context.queries.academics_in_university(uni)]
+            academic_ids = [academic_node(a.id) for a in self.context.queries.academics_in_university(uni)]
             view = build_university_view(graphs.academic_area, uni, academic_ids)
-            path = export_interactive(view, sabitler.INTERACTIVE_DIR / f"interactive_uni_{slugify(uni)}.html", center=f"{sabitler.UNIVERSITY_PREFIX}{uni}", radius=2, open_browser=True, full_graph=graphs.academic_area)
+            path = export_interactive(view, sabitler.INTERACTIVE_DIR / f"interactive_uni_{slugify(uni)}.html", center=university_node(uni), radius=2, open_browser=True, full_graph=graphs.academic_area)
         elif choice == "5":
             path = export_interactive(graphs.academic_area, sabitler.INTERACTIVE_DIR / "interactive_full.html", open_browser=True, max_nodes=None)
         else:
