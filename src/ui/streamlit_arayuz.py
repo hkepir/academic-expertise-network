@@ -16,6 +16,7 @@ import streamlit as st
 import streamlit.components.v1 as components
 
 from src import sabitler
+from src.analysis.alanlar_arasi_iliski import AreaHierarchy
 from src.analysis.community import analyze_communities, detect_communities
 from src.analysis.performans import run_similarity_benchmark, save_results_csv
 from src.models import Academic
@@ -166,9 +167,14 @@ def _view_university(ctx: AppContext) -> None:
     with t2:
         uni_filter = st.selectbox("Üniversite filtresi", ctx.queries.list_universities(), index=None, placeholder="Tüm üniversiteler", key="q_top_uni")
         if st.button("Güçlü Alanları Göster", key="btn_top_uni"):
-            data = ctx.queries.university_top_areas(university=uni_filter, top_n=sabitler.DEFAULT_TOP_N)
-            rows = [{"Üniversite": u, "Alan": area, "Hoca Sayısı": cnt} for u, items in data.items() for area, cnt in items]
-            st.dataframe(rows, width="stretch", hide_index=True)
+            data = ctx.queries.university_top_areas(university=uni_filter, top_n=5)  # TODO: Varsayılan 5 nihai yapıya göre ayarlanabilir
+            rows = []
+            for u, items in data.items():
+                uni_academics = ctx.queries.academics_in_university(u)
+                for area, cnt in items:
+                    names = ", ".join(a.name for a in uni_academics if area in a.areas)
+                    rows.append({"Üniversite": u, "Alan": area, "Hoca Sayısı": cnt, "Akademisyenler": names})
+            st.dataframe(rows, use_container_width=True, hide_index=True)
 
     with t3:
         method = st.selectbox("Benzerlik yöntemi", ["cosine", "jaccard"], key="sel_uni_sim")
@@ -224,65 +230,10 @@ def _view_graph_analysis(ctx: AppContext) -> None:
 
     with t3:
         summary = ctx.queries.component_summary()
-        st.dataframe([{"Özellik": k, "Değer": str(v)} for k, v in summary.items()], width="stretch", hide_index=True)
-
-    with t4:
-        repeat = st.number_input("Her boyut için tekrar sayısı", min_value=1, max_value=10, value=sabitler.BENCHMARK_REPEAT, key="n_bench")
-        if st.button("Performans Testini Çalıştır", key="btn_bench"):
-            with st.spinner("Ölçülüyor..."):
-                results = run_similarity_benchmark(ctx.academics, repeat=int(repeat))
-            save_results_csv(results, sabitler.BENCHMARK_RESULTS_FILE)
-            rows = [
-                {
-                    "Akademisyen": r.n_academics,
-                    "Brute Force (sn)": round(r.brute_force_seconds, 6),
-                    "Inverted Index (sn)": round(r.inverted_index_seconds, 6),
-                    "Hızlanma": f"{r.speedup:.2f}x",
-                    "Eşleşme": "Evet" if r.results_match else "Hayır",
-                }
-                for r in results
-            ]
-            st.dataframe(rows, width="stretch", hide_index=True)
-            st.caption(f"Sonuçlar kaydedildi: {sabitler.BENCHMARK_RESULTS_FILE}")
-            chart = plot_benchmark(results, sabitler.FIGURES_DIR / "benchmark.png")
-            st.image(str(chart), width="stretch")
-
-    with t5:
-        graph_map = {
-            "Akademisyen–Alan": (ctx.graphs.academic_area, "full_academic_area.png"),
-            "Akademisyen Benzerlik": (ctx.graphs.academic_similarity, "full_academic_similarity.png"),
-            "Alan Birliktelik": (ctx.graphs.area, "full_area.png"),
-            "Üniversite–Alan": (ctx.graphs.university_area, "full_university_area.png"),
-        }
-        kind = st.radio("Çizim türü", ["Genel ağ", "Akademisyen", "Alan", "Üniversite"], horizontal=True, key="r_vis")
-        target = None
-        if kind == "Genel ağ":
-            g_col, n_col = st.columns([2, 1])
-            graph_choice = g_col.selectbox("Çizilecek graf", list(graph_map.keys()), key="vis_graph_kind")
-            max_nodes = n_col.slider("En fazla düğüm", min_value=20, max_value=300, value=100, key="vis_max_nodes")
-        elif kind == "Akademisyen":
-            target = _pick_academic(ctx, "Akademisyen", key="vis_acc")
-        elif kind == "Alan":
-            target = st.selectbox("Alan", ctx.queries.list_areas(), index=None, placeholder=_PLACEHOLDER, key="vis_area")
-        elif kind == "Üniversite":
-            target = st.selectbox("Üniversite", ctx.queries.list_universities(), index=None, placeholder=_PLACEHOLDER, key="vis_uni")
-        radius = 1 if kind == "Genel ağ" else st.radio("Komşuluk yarıçapı", [1, 2], horizontal=True, key="r_radius")
-
-        if st.button("Çiz", key="btn_vis") and (kind == "Genel ağ" or target):
-            sabitler.FIGURES_DIR.mkdir(parents=True, exist_ok=True)
-            if kind == "Genel ağ":
-                selected_graph, fname = graph_map[graph_choice]
-                path = draw_full_graph(selected_graph, sabitler.FIGURES_DIR / fname, max_nodes=max_nodes)
-            elif kind == "Akademisyen":
-                path = draw_ego_graph(ctx.graphs.academic_area, f"{sabitler.ACADEMIC_PREFIX}{target.id}", sabitler.FIGURES_DIR / f"ego_{target.id}.png", radius=radius)
-            elif kind == "Alan":
-                path = draw_ego_graph(ctx.graphs.academic_area, f"{sabitler.AREA_PREFIX}{target}", sabitler.FIGURES_DIR / f"area_{slugify(target)}.png", radius=radius)
-            else:
-                path = draw_ego_graph(ctx.graphs.university_area, f"{sabitler.UNIVERSITY_PREFIX}{target}", sabitler.FIGURES_DIR / f"uni_{slugify(target)}.png", radius=radius)
-            st.image(str(path), width="stretch")
+        st.dataframe([{"Özellik": k, "Değer": v} for k, v in summary.items()], use_container_width=True, hide_index=True)
 
 
-def _view_community_network(ctx: AppContext) -> None:
+def _view_bonus(ctx: AppContext) -> None:
     t1, t2 = st.tabs(["Etkileşimli Graf (pyvis)", "Topluluk Tespiti"])
 
     with t1:
@@ -304,6 +255,18 @@ def _view_community_network(ctx: AppContext) -> None:
             st.dataframe(rows, width="stretch", hide_index=True)
             cross_count = sum(1 for c in infos if c.university_count > 1)
             st.info(f"Üniversite sınırlarını aşan topluluk sayısı: {cross_count} / {len(infos)}")
+
+    with t3:
+        if not sabitler.AREA_HIERARCHY_FILE.exists():
+            st.warning("Alan hiyerarşisi dosyası bulunamadı.")
+        else:
+            hierarchy = AreaHierarchy.from_json(sabitler.AREA_HIERARCHY_FILE)
+            roots = sorted(area for area, parent in hierarchy._parent.items() if parent is None)
+            st.caption(f"Toplam {len(hierarchy._parent)} çalışma alanı ({len(roots)} ana dal)")
+            tree_lines: list[str] = []
+            for root in roots:
+                tree_lines.extend(_build_area_tree_lines(hierarchy, root))
+            st.code("\n".join(tree_lines), language="text")
 
 
 _VIEWS: dict[str, Callable[[AppContext], None]] = {

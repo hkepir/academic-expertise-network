@@ -1,9 +1,66 @@
 {
   "_aciklama": "(BONUS) Alan -> üst alan eşlemesi. AreaHierarchy kullanır. Kök alanların üst alanı null.",
+
   "Artificial Intelligence": null,
   "Machine Learning": "Artificial Intelligence",
   "Deep Learning": "Machine Learning",
+  "Neural Networks": "Deep Learning",
+  "Generative Adversarial Networks and Image Synthesis": "Deep Learning",
+  "Reinforcement Learning": "Machine Learning",
+  "Recommender Systems": "Machine Learning",
+  "AI in cancer detection": "Machine Learning",
+
   "Computer Vision": "Artificial Intelligence",
+  "Image Processing": "Computer Vision",
+  "Face and Expression Recognition": "Computer Vision",
+  "Face recognition and analysis": "Computer Vision",
+  "Video Surveillance and Tracking Methods": "Computer Vision",
+  "Image Retrieval and Classification Techniques": "Computer Vision",
+  "Advanced Image and Video Retrieval Techniques": "Computer Vision",
+  "Remote-Sensing Image Classification": "Computer Vision",
+  "Image and Video Quality Assessment": "Computer Vision",
+  "Context-Aware Activity Recognition Systems": "Computer Vision",
+
   "Natural Language Processing": "Artificial Intelligence",
-  "Robotics": "Artificial Intelligence"
+  "Topic Modeling": "Natural Language Processing",
+  "Sentiment Analysis": "Natural Language Processing",
+  "Speech Processing": "Natural Language Processing",
+  "Emotion and Mood Recognition": "Natural Language Processing",
+
+  "Robotics": "Artificial Intelligence",
+  "Multi-Agent Systems and Negotiation": "Artificial Intelligence",
+
+  "Computer Networks": null,
+  "Network Security": "Computer Networks",
+  "Wireless Sensor Networks": "Computer Networks",
+  "Internet of Things": "Computer Networks",
+  "Cloud Computing": "Computer Networks",
+  "Parallel and Distributed Computing": "Computer Networks",
+  "Edge Computing": "Computer Networks",
+
+  "Cybersecurity": null,
+  "Cryptography": "Cybersecurity",
+  "Privacy-Preserving Technologies in Data": "Cybersecurity",
+  "Blockchain": "Cybersecurity",
+
+  "Information Systems": null,
+  "Databases": "Information Systems",
+  "Data Mining": "Information Systems",
+  "Information Retrieval and Search Behavior": "Information Systems",
+  "Big Data": "Information Systems",
+
+  "Software Engineering": null,
+  "Human-Computer Interaction": "Software Engineering",
+  "Computer Graphics": "Software Engineering",
+  "Computer Science Applications": "Software Engineering",
+
+  "Computer Architecture": null,
+  "Embedded Systems": "Computer Architecture",
+  "Signal Processing": "Computer Architecture",
+  "Video Coding and Compression Technologies": "Signal Processing",
+  "Advanced Data Compression Techniques": "Signal Processing",
+
+  "Algorithms": null,
+  "Graph Theory": "Algorithms",
+  "Optimization": "Algorithms"
 }

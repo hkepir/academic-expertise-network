@@ -34,6 +34,7 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING
 
 from src import sabitler
+from src.analysis.alanlar_arasi_iliski import AreaHierarchy
 from src.analysis.community import analyze_communities, detect_communities
 from src.analysis.performans import run_similarity_benchmark, save_results_csv
 from src.models import Academic
@@ -220,8 +221,16 @@ class CLIApp:
         top_n = self._ask_int("Üniversite başına kaç alan gösterilsin", default=sabitler.DEFAULT_TOP_N)
         data = self.context.queries.university_top_areas(university=uni, top_n=top_n)
         print_header("Üniversitelerin Güçlü Olduğu Alanlar")
-        rows = [[u, area, count] for u, items in data.items() for area, count in items]
-        print(format_table(["Üniversite", "Alan", "Akademisyen Sayısı"], rows))
+
+        rows = []
+        for u, items in data.items():
+            # O üniversitedeki akademisyenleri alıp her güçlü alanda çalışanların adlarını ekle
+            uni_academics = self.context.queries.academics_in_university(u)
+            for area, count in items:
+                names = ", ".join(acc.name for acc in uni_academics if area in acc.areas)
+                rows.append([u, area, count, names])
+
+        print(format_table(["Üniversite", "Alan", "Akademisyen Sayısı", "Akademisyenler"], rows))
 
     def handle_similar_universities(self) -> None:
         top_n = self._ask_int("Kaç üniversite çifti listelensin", default=10)
@@ -252,10 +261,17 @@ class CLIApp:
         interests = self._ask_list("İlgi alanlarınız (virgülle ayırın)")
         uni = self._ask("Üniversite filtresi (tümü için boş bırakın)", allow_empty=True) or None
         top_n = self._ask_int("Kaç danışman önerilsin", default=10)
-        results = self.context.queries.recommend_advisors(interests, university=uni, top_n=top_n)
+        hierarchy_answer = self._ask("Alan hiyerarşisi (Bonus) kullanılsın mı? (e/H)", allow_empty=True).lower()
+        use_hierarchy = hierarchy_answer in ("e", "evet", "y", "yes")
+        results = self.context.queries.recommend_advisors(
+            interests,
+            university=uni,
+            top_n=top_n,
+            use_hierarchy=use_hierarchy,
+        )
         print_header("Danışman Önerileri")
         rows = [[a.name, a.university, f"{score:.3f}", ", ".join(sorted(a.areas))] for a, score in results]
-        
+
         print(format_table(["Akademisyen", "Üniversite", "Benzerlik", "Alanlar"], rows))
 
     # ------------------------------------------------------------------ #
@@ -322,11 +338,32 @@ class CLIApp:
         print_header("Graf Özetleri")
         for line in self.context.graphs.summaries(): print(f"  - {line}")
 
+    def _print_area_tree(self, hierarchy: AreaHierarchy, area: str, prefix: str = "", is_last: bool = True, is_root: bool = True) -> None:
+        """Alan hiyerarşisini terminalde ağaç yapısı olarak yazdırır."""
+        if is_root:
+            print(f"  {area}")
+            child_prefix = "  "
+        else:
+            branch = "└── " if is_last else "├── "
+            print(f"{prefix}{branch}{area}")
+            child_prefix = prefix + ("    " if is_last else "│   ")
+
+        children = sorted(hierarchy._children.get(area, set()))
+        for idx, child in enumerate(children):
+            self._print_area_tree(
+                hierarchy,
+                child,
+                prefix=child_prefix,
+                is_last=(idx == len(children) - 1),
+                is_root=False,
+            )
+
     def handle_bonus(self) -> None:
         print_header("Bonus Özellikler")
         print("  1) Etkileşimli graf oluştur (pyvis HTML)")
         print("  2) Topluluk tespiti (akademisyen benzerlik grafı)")
-        choice = self._ask("Seçiminiz (1-2)")
+        print("  3) Alan hiyerarşisini göster")
+        choice = self._ask("Seçiminiz (1-3)")
 
         if choice == "1":
             name = self._ask("Merkez akademisyen adı (tüm benzerlik grafı için boş bırakın)", allow_empty=True)
@@ -349,5 +386,14 @@ class CLIApp:
             print(format_table(["Topluluk", "Kişi", "Üniversite", "Baskın Alanlar"], rows))
             cross_count = sum(1 for c in infos if c.university_count > 1)
             print(f"\nÜniversite sınırlarını aşan topluluk sayısı: {cross_count} / {len(infos)}")
+        elif choice == "3":
+            if not sabitler.AREA_HIERARCHY_FILE.exists():
+                print_error(f"Alan hiyerarşisi dosyası bulunamadı: {sabitler.AREA_HIERARCHY_FILE}")
+                return
+            hierarchy = AreaHierarchy.from_json(sabitler.AREA_HIERARCHY_FILE)
+            roots = sorted(area for area, parent in hierarchy._parent.items() if parent is None)
+            print_header(f"Çalışma Alanı Hiyerarşisi ({len(hierarchy._parent)} alan)")
+            for root in roots:
+                self._print_area_tree(hierarchy, root)
         else:
-            print_error("Geçersiz seçim. Lütfen 1 veya 2 girin.")
+            print_error("Geçersiz seçim. Lütfen 1, 2 veya 3 girin.")
