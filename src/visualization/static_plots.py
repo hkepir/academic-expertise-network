@@ -152,10 +152,10 @@ def draw_ego_graph(
     figure, axes = plt.subplots(figsize=(10, 8))
     positions = nx.spring_layout(networkx_graph, seed=42, k=0.8)
 
-    # 2) Merkez düğümü diğerlerinden daha büyük ve kalın çerçeveli olacak şekilde ayarla
+    # 2) Merkez düğümü belirgin ama abartısız çiz; yüksek dereceli düğümlerin aşırı şişmesini sınırla
     node_list = list(networkx_graph.nodes())
     node_colors = [NODE_COLORS.get(subgraph.node_type(node_id), "#888888") for node_id in node_list]
-    node_sizes = [700 if node_id == center else 260 + subgraph.degree(node_id) * 20 for node_id in node_list]
+    node_sizes = [320 if node_id == center else min(220, 70 + subgraph.degree(node_id) * 8) for node_id in node_list]
     border_widths = [2.2 if node_id == center else 0.8 for node_id in node_list]
 
     # 3) Kenarları, düğümleri ve düğüm üzerindeki okunabilir isim etiketlerini çiz
@@ -171,7 +171,12 @@ def draw_ego_graph(
         linewidths=border_widths,
     )
 
-    node_labels = {node_id: subgraph.label(node_id) for node_id in node_list}
+    # Kalabalık alt graflarda dairelerin üstünü yazıyla kapatma; yalnızca merkez düğümün adını göster
+    node_labels = (
+        {center: subgraph.label(center)}
+        if len(node_list) > 30 and center in networkx_graph
+        else {node_id: subgraph.label(node_id) for node_id in node_list}
+    )
     nx.draw_networkx_labels(networkx_graph, positions, labels=node_labels, ax=axes, font_size=8)
 
     # 4) Graf ağırlıklıysa (ör. Jaccard veya hoca sayısı) kenarların üzerine ağırlık değerini yaz
