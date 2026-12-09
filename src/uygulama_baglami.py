@@ -14,6 +14,8 @@ from src.analysis.sorgu_sinifi import QueryService
 from src.data_layer.veri_dogrulama import LoadReport
 from src.graph.graf_olusturucu import GraphSet
 from src.models import Academic
+from src.data_layer.veri_dogrulama import DataLoader, LoadReport
+from src.graph.graf_olusturucu import GraphSet, build_all_graphs
 
 
 @dataclass
@@ -32,5 +34,12 @@ def create_app_context(data_path: Path = sabitler.ACADEMICS_JSON) -> AppContext:
     Raises:
         DataLoadError: Veri dosyası okunamazsa.
     """
-    # TODO: DataLoader().load(path) -> build_all_graphs(...) -> QueryService(...)
-    raise NotImplementedError
+    academics, load_report = DataLoader().load(data_path)
+    graphs = build_all_graphs(academics)
+    queries = QueryService(academics, graphs)
+    return AppContext(
+        academics=academics,
+        graphs=graphs,
+        queries=queries,
+        load_report=load_report,
+    )
