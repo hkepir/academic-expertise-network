@@ -232,8 +232,16 @@ class CLIApp:
         top_n = self._ask_int("Üniversite başına kaç alan gösterilsin", default=5)  # TODO: default=5 değeri nihai yapıya göre değiştirilecek
         data = self.context.queries.university_top_areas(university=uni, top_n=top_n)
         print_header("Üniversitelerin Güçlü Olduğu Alanlar")
-        rows = [[u, area, count] for u, items in data.items() for area, count in items]
-        print(format_table(["Üniversite", "Alan", "Akademisyen Sayısı"], rows))
+
+        rows = []
+        for u, items in data.items():
+            # O üniversitedeki akademisyenleri alıp her güçlü alanda çalışanların adlarını ekle
+            uni_academics = self.context.queries.academics_in_university(u)
+            for area, count in items:
+                names = ", ".join(acc.name for acc in uni_academics if area in acc.areas)
+                rows.append([u, area, count, names])
+
+        print(format_table(["Üniversite", "Alan", "Akademisyen Sayısı", "Akademisyenler"], rows))
 
     def handle_similar_universities(self) -> None:
         top_n = self._ask_int("Kaç üniversite çifti listelensin", default=10)
