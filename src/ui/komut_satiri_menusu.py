@@ -41,7 +41,7 @@ from src.models import Academic
 from src.ui.bicimlendiriciler import format_academic, format_path, format_table, print_error, print_header
 from src.utils.exceptions import EntityNotFoundError, ProjectError
 from src.utils.metin_isleme import slugify
-from src.visualization.interactive import export_interactive
+from src.visualization.interactive import build_university_view, export_interactive
 from src.visualization.static_plots import draw_ego_graph, draw_full_graph
 
 if TYPE_CHECKING:
@@ -358,6 +358,49 @@ class CLIApp:
                 is_root=False,
             )
 
+    def _interactive_graph(self) -> None:
+        """Koyu temalı, yan listeli etkileşimli grafı (pyvis HTML) üretip tarayıcıda açar."""
+        print_header("Etkileşimli Graf")
+        print("  1) Benzer akademisyenler (benzerlik grafı)")
+        print("  2) Akademisyen yakın çevresi (alanları ve aynı alandaki hocalar)")
+        print("  3) Alan yakın çevresi (o alandaki hocalar)")
+        print("  4) Üniversite (tüm hocaları ve çalışma alanları)")
+        print("  5) Genel ağ (Akademisyen–Alan, tüm düğümler)")
+        choice = self._ask("Seçiminiz (1-5)")
+        graphs = self.context.graphs
+        sabitler.INTERACTIVE_DIR.mkdir(parents=True, exist_ok=True)
+        # NOT: Test veya sunucu ortamında tarayıcı açılmasın istenirse open_browser=False yapılabilir
+
+        if choice == "1":
+            name = self._ask("Merkez akademisyen adı (tüm benzerlik grafı için boş bırakın)", allow_empty=True)
+            center, out_name = None, "interactive_similarity.html"
+            if name:
+                acc = self._choose_academic("", name=name)  # Aynı adda birden fazla kişi varsa seçtirir
+                center, out_name = f"{sabitler.ACADEMIC_PREFIX}{acc.id}", f"interactive_{acc.id}.html"
+            count = self._ask_int("Kaç hoca gösterilsin", default=60)
+            path = export_interactive(graphs.academic_similarity, sabitler.INTERACTIVE_DIR / out_name, center=center, open_browser=True, max_nodes=count, max_edges=500)
+        elif choice == "2":
+            acc = self._choose_academic("Akademisyen adı")
+            radius = self._ask_int("Komşuluk yarıçapı (1 veya 2)", default=2)
+            center = f"{sabitler.ACADEMIC_PREFIX}{acc.id}"
+            path = export_interactive(graphs.academic_area, sabitler.INTERACTIVE_DIR / f"interactive_ego_{acc.id}.html", center=center, radius=radius, open_browser=True)
+        elif choice == "3":
+            area = self.context.queries.find_area(self._ask("Alan adı"))
+            center = f"{sabitler.AREA_PREFIX}{area}"
+            path = export_interactive(graphs.academic_area, sabitler.INTERACTIVE_DIR / f"interactive_area_{slugify(area)}.html", center=center, open_browser=True)
+        elif choice == "4":
+            uni = self.context.queries.find_university(self._ask("Üniversite adı (ör. Bursa Teknik, BTÜ)"))
+            academic_ids = [f"{sabitler.ACADEMIC_PREFIX}{a.id}" for a in self.context.queries.academics_in_university(uni)]
+            view = build_university_view(graphs.academic_area, uni, academic_ids)
+            path = export_interactive(view, sabitler.INTERACTIVE_DIR / f"interactive_uni_{slugify(uni)}.html", center=f"{sabitler.UNIVERSITY_PREFIX}{uni}", radius=2, open_browser=True, full_graph=graphs.academic_area)
+        elif choice == "5":
+            path = export_interactive(graphs.academic_area, sabitler.INTERACTIVE_DIR / "interactive_full.html", open_browser=True, max_nodes=None)
+        else:
+            print_error("Geçersiz seçim. Lütfen 1-5 arası bir numara girin.")
+            return
+
+        print(f"\nEtkileşimli graf kaydedildi: {path}")
+
     def handle_bonus(self) -> None:
         print_header("Bonus Özellikler")
         print("  1) Etkileşimli graf oluştur (pyvis HTML)")
@@ -366,15 +409,7 @@ class CLIApp:
         choice = self._ask("Seçiminiz (1-3)")
 
         if choice == "1":
-            name = self._ask("Merkez akademisyen adı (tüm benzerlik grafı için boş bırakın)", allow_empty=True)
-            center, out_name = None, "interactive_similarity.html"
-            if name:
-                acc = self._choose_academic("", name=name)  # Aynı adda birden fazla kişi varsa seçtirir
-                center, out_name = f"{sabitler.ACADEMIC_PREFIX}{acc.id}", f"interactive_{acc.id}.html"
-            sabitler.INTERACTIVE_DIR.mkdir(parents=True, exist_ok=True)
-            # NOT: Test veya sunucu ortamında tarayıcı açılmasın istenirse open_browser=False yapılabilir
-            path = export_interactive(self.context.graphs.academic_similarity, sabitler.INTERACTIVE_DIR / out_name, center=center, open_browser=True)
-            print(f"\nEtkileşimli graf kaydedildi: {path}")
+            self._interactive_graph()
         elif choice == "2":
             communities = detect_communities(self.context.graphs.academic_similarity)
             infos = analyze_communities(communities, self.context.academics)

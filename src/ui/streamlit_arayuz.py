@@ -13,7 +13,6 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import streamlit as st
-import streamlit.components.v1 as components
 
 from src import sabitler
 from src.analysis.alanlar_arasi_iliski import AreaHierarchy
@@ -23,7 +22,7 @@ from src.models import Academic
 from src.ui.bicimlendiriciler import format_academic, format_path
 from src.utils.exceptions import EntityNotFoundError, ProjectError
 from src.utils.metin_isleme import slugify, to_search_key
-from src.visualization.interactive import export_interactive
+from src.visualization.interactive import build_interactive_html, build_university_view
 from src.visualization.static_plots import draw_ego_graph, draw_full_graph, draw_path, plot_benchmark, plot_top_degrees
 
 if TYPE_CHECKING:
@@ -81,6 +80,13 @@ def _run_safe(action: Callable[[], None]) -> None:
         if exc.suggestions: st.info("Bunu mu demek istediniz? " + ", ".join(exc.suggestions))
     except ProjectError as exc: st.error(str(exc))
     except NotImplementedError: st.warning("Bu özelliğin arka plan modülü henüz tamamlanmadı.")
+
+
+def _show_interactive(html: str, file_name: str) -> None:
+    """Etkileşimli grafı sayfaya gömer ve altına indirme düğmesi koyar (diske dosya yazılmaz)."""
+    st.iframe(html, height=665)
+    # on_click="ignore": indirince sayfa yeniden çalışmaz, graf ekranda kalır
+    st.download_button("HTML olarak indir", html, file_name=file_name, mime="text/html", on_click="ignore", key=f"dl_{file_name}")
 
 
 # ------------------------------------------------------------------ #
@@ -265,7 +271,8 @@ def _view_graph_analysis(ctx: AppContext) -> None:
         if kind == "Genel ağ":
             g_col, n_col = st.columns([2, 1])
             graph_choice = g_col.selectbox("Çizilecek graf", list(graph_map.keys()), key="vis_graph_kind")
-            max_nodes = n_col.slider("En fazla düğüm", min_value=20, max_value=300, value=100, key="vis_max_nodes")
+            node_choice = n_col.select_slider("En fazla düğüm", options=[50, 100, 200, 300, 500, "Tümü"], value=100, key="vis_max_nodes")
+            max_nodes = None if node_choice == "Tümü" else int(node_choice)
         elif kind == "Akademisyen":
             target = _pick_academic(ctx, "Akademisyen", key="vis_acc")
         elif kind == "Alan":
@@ -276,16 +283,29 @@ def _view_graph_analysis(ctx: AppContext) -> None:
 
         if st.button("Çiz", key="btn_vis") and (kind == "Genel ağ" or target):
             sabitler.FIGURES_DIR.mkdir(parents=True, exist_ok=True)
+            # Ekranda koyu temalı etkileşimli graf gösterilir; rapor için yalnızca statik PNG kaydedilir
             if kind == "Genel ağ":
                 selected_graph, fname = graph_map[graph_choice]
-                path = draw_full_graph(selected_graph, sabitler.FIGURES_DIR / fname, max_nodes=max_nodes)
+                path = draw_full_graph(selected_graph, sabitler.FIGURES_DIR / fname, max_nodes=min(max_nodes or 300, 300))
+                edge_limit = 1000 if selected_graph is ctx.graphs.academic_similarity else 4000  # Benzerlik grafı çok yoğun
+                html = build_interactive_html(selected_graph, max_nodes=max_nodes, max_edges=edge_limit)
             elif kind == "Akademisyen":
-                path = draw_ego_graph(ctx.graphs.academic_area, f"{sabitler.ACADEMIC_PREFIX}{target.id}", sabitler.FIGURES_DIR / f"ego_{target.id}.png", radius=radius)
+                center_id = f"{sabitler.ACADEMIC_PREFIX}{target.id}"
+                path = draw_ego_graph(ctx.graphs.academic_area, center_id, sabitler.FIGURES_DIR / f"ego_{target.id}.png", radius=radius)
+                html = build_interactive_html(ctx.graphs.academic_area, center=center_id, radius=radius)
             elif kind == "Alan":
-                path = draw_ego_graph(ctx.graphs.academic_area, f"{sabitler.AREA_PREFIX}{target}", sabitler.FIGURES_DIR / f"area_{slugify(target)}.png", radius=radius)
+                center_id = f"{sabitler.AREA_PREFIX}{target}"
+                path = draw_ego_graph(ctx.graphs.academic_area, center_id, sabitler.FIGURES_DIR / f"area_{slugify(target)}.png", radius=radius)
+                html = build_interactive_html(ctx.graphs.academic_area, center=center_id, radius=radius)
             else:
                 path = draw_ego_graph(ctx.graphs.university_area, f"{sabitler.UNIVERSITY_PREFIX}{target}", sabitler.FIGURES_DIR / f"uni_{slugify(target)}.png", radius=radius)
-            st.image(str(path), width="stretch")
+                # Üniversite–Alan grafında hoca olmadığı için: üniversite -> tüm hocaları -> hocaların alanları
+                academic_ids = [f"{sabitler.ACADEMIC_PREFIX}{a.id}" for a in ctx.queries.academics_in_university(target)]
+                view = build_university_view(ctx.graphs.academic_area, target, academic_ids)
+                html = build_interactive_html(view, center=f"{sabitler.UNIVERSITY_PREFIX}{target}", radius=2, full_graph=ctx.graphs.academic_area)
+            _show_interactive(html, f"{Path(path).stem}.html")  # İndirilen dosya PNG ile aynı adı taşır
+            with st.expander("Rapor için kaydedilen statik PNG görseli"):
+                st.image(str(path), width="stretch")
 
 
 def _build_area_tree_lines(hierarchy: AreaHierarchy, area: str, prefix: str = "", is_last: bool = True, is_root: bool = True) -> list[str]:
@@ -317,14 +337,15 @@ def _view_community_network(ctx: AppContext) -> None:
     t1, t2, t3 = st.tabs(["Etkileşimli Graf (pyvis)", "Topluluk Tespiti", "Alan Hiyerarşisi"])
 
     with t1:
-        acc = _pick_academic(ctx, "Merkez akademisyen (boş = tüm benzerlik grafı)", key="q_pyvis")
+        col1, col2 = st.columns([3, 1])
+        with col1: acc = _pick_academic(ctx, "Merkez akademisyen (boş = tüm benzerlik grafı)", key="q_pyvis")
+        count = col2.slider("Gösterilecek hoca sayısı", min_value=10, max_value=150, value=60, key="n_pyvis")
         if st.button("Grafı Oluştur", key="btn_pyvis"):
             center, out_name = None, "streamlit_similarity.html"
             if acc:
                 center, out_name = f"{sabitler.ACADEMIC_PREFIX}{acc.id}", f"streamlit_{acc.id}.html"
-            sabitler.INTERACTIVE_DIR.mkdir(parents=True, exist_ok=True)
-            html_path = export_interactive(ctx.graphs.academic_similarity, sabitler.INTERACTIVE_DIR / out_name, center=center, open_browser=False)
-            components.html(Path(html_path).read_text(encoding="utf-8"), height=620, scrolling=True)
+            html = build_interactive_html(ctx.graphs.academic_similarity, center=center, max_nodes=int(count), max_edges=500)
+            _show_interactive(html, out_name)
 
     with t2:
         method = st.selectbox("Yöntem", ["louvain", "greedy"], key="sel_comm")

@@ -21,6 +21,7 @@ fırlatılır (öneri listesiyle birlikte), arayüz bunları yakalar.
 | 10 | Danışman önerisi (+ üniversite filtresi)| recommend_advisors             | Academic listesi + Jaccard  |
 """
 
+import json
 from dataclasses import dataclass
 from itertools import combinations
 
@@ -95,6 +96,28 @@ class QueryService:
                 self._by_area[area].append(academic)
                 self._area_lookup[to_search_key(area)] = area
 
+        # 5) Üniversite kısaltmaları ve İngilizce adları ("btu", "odtu", "bursa technical university")
+        self._university_aliases = self._load_university_aliases()
+
+    def _load_university_aliases(self) -> dict[str, str]:
+        """data/universiteler.json'daki `aliases` alanlarından kısaltma -> standart ad sözlüğü kurar.
+
+        Dosya okunamazsa boş sözlük döner (arama yalnızca tam ad ve kısa yazımla çalışır).
+        """
+        try:
+            entries = json.loads(sabitler.UNIVERSITIES_FILE.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {}
+
+        aliases: dict[str, str] = {}
+        for entry in entries:
+            name = entry.get("name")
+            if name not in self._by_university:
+                continue  # Veri setinde hocası olmayan üniversiteyi atla
+            for alias in entry.get("aliases", []):
+                aliases.setdefault(to_search_key(alias), name)
+        return aliases
+
     def find_academic(self, name: str) -> Academic:
         """Ada göre akademisyen bulur (büyük/küçük harf, unvan ve Türkçe karakter duyarsız).
 
@@ -150,13 +173,29 @@ class QueryService:
     def find_university(self, university: str) -> str:
         """Kullanıcının girdiği üniversite adını standart üniversite adına çözümler.
 
-        Bulunamazsa benzer üniversite önerileriyle `UniversityNotFoundError` fırlatır.
+        Tam ad ("Bursa Teknik Üniversitesi"), kısaltma ("BTÜ"), İngilizce ad veya kısa yazım
+        ("Bursa Teknik", "Ege") kabul edilir. Bulunamazsa benzer üniversite önerileriyle
+        `UniversityNotFoundError` fırlatır.
         """
         search_key = to_search_key(university)
         if search_key in self._university_lookup:
             return self._university_lookup[search_key]
 
-        suggestions = fuzzy_find(university, self.list_universities())
+        # Kısaltma ve İngilizce ad: "BTÜ", "ODTÜ", "Bursa Technical University"
+        if search_key in self._university_aliases:
+            return self._university_aliases[search_key]
+
+        # Kısa yazım: "Bursa Teknik", "Ege" -> kelimeleri böyle başlayan TEK üniversite varsa onu seç
+        words = search_key.split()
+        matches = [
+            name
+            for key, name in self._university_lookup.items()
+            if words and all(any(part.startswith(word) for part in key.split()) for word in words)
+        ]
+        if len(matches) == 1:
+            return matches[0]
+
+        suggestions = sorted(matches)[:5] or fuzzy_find(university, self.list_universities())
         raise UniversityNotFoundError(university, suggestions)
 
     def list_universities(self) -> list[str]:
