@@ -25,6 +25,17 @@ _EXTRA_PREFIX_RE = re.compile(
     re.IGNORECASE,
 )
 
+# İngilizce/eksik yazılmış unvanları tek Türkçe biçime indirger (tablolarda "Professor", "Prof." ve
+# "Prof. Dr." karışık görünmesin). Anahtarlar split_title_and_name'in ürettiği standart yazımlardır.
+_TURKISH_TITLES = {
+    "Professor": "Prof. Dr.", "Prof.": "Prof. Dr.",
+    "Associate Professor": "Doç. Dr.", "Assoc. Prof.": "Doç. Dr.", "Assoc. Prof. Dr.": "Doç. Dr.", "Doç.": "Doç. Dr.",
+    "Assistant Professor": "Dr. Öğr. Üyesi", "Asst. Prof.": "Dr. Öğr. Üyesi", "Asst. Prof. Dr.": "Dr. Öğr. Üyesi",
+    "Yrd. Doç.": "Dr. Öğr. Üyesi", "Yrd. Doç. Dr.": "Dr. Öğr. Üyesi",
+    "Research Assistant": "Arş. Gör.", "Res. Asst.": "Arş. Gör.", "Res. Asst. Dr.": "Arş. Gör. Dr.", "Teaching Assistant": "Arş. Gör.",
+    "Lecturer": "Öğr. Gör.", "Senior Lecturer": "Öğr. Gör.", "Instructor": "Öğr. Gör.", "Ph.D.": "Dr.",
+}
+
 
 def _turkish_title(text: str) -> str:
     """Tamamı BÜYÜK veya küçük harfli Türkçe/yabancı isimleri standart 'Ad Soyad' biçimine çevirir."""
@@ -87,6 +98,7 @@ class DataCleaner:
         # "Dr.-Ing. Christian Braune" veya "MSc Adam ..." gibi kayıtlarda ismin başında kalan ön eki sil
         clean_name = normalize_whitespace(_EXTRA_PREFIX_RE.sub("", clean_name))
         title = normalize_whitespace(academic.title or parsed_title)
+        title = _TURKISH_TITLES.get(title, title)
         # Soyadı BÜYÜK ("Ali ERKAN") veya tamamı küçük/büyük gelen isimleri standartlaştır
         if clean_name.islower() or any(len(w) > 1 and w.isupper() for w in clean_name.split()):
             clean_name = _turkish_title(clean_name)

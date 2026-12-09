@@ -200,6 +200,12 @@ class OpenAlexCollector(BaseCollector):
             matched = self._match_without_institution(academic)
         if not matched: return academic
 
+        # Web'de tamamı BÜYÜK ve Türkçe harfsiz yazılmış yabancı adlarda ("YASSINE DRIAS") OpenAlex yazımını kullan;
+        # yoksa temizleme adımı Türkçe kurala göre "Yassıne Drıas" yapar. Türkçe harfli adlar web'deki haliyle kalır.
+        display_name = str(matched.get("display_name") or "").strip()
+        if academic.name.isupper() and academic.name.isascii() and to_search_key(display_name) == to_search_key(academic.name):
+            academic.name = display_name
+
         for area in self.extract_areas(matched, allow_non_cs_fallback=True):
             academic.add_area(area)
         oa_id = str(matched.get("id", "")).rsplit("/", 1)[-1]

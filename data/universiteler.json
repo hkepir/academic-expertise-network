@@ -418,15 +418,15 @@
     "name": "MEF Üniversitesi",
     "country": "TR",
     "openalex_id": "I1301968116",
-    "department_url": null,
+    "department_url": "https://www.mef.edu.tr/tr/fakulteler/muhendislik-fakultesi/bilgisayar-muhendisligi/akademik-kadro/tam-zamanli-ogretim-uyeleri",
     "aliases": [
       "MEF University"
     ],
     "scraper": {
       "type": "static",
-      "list_selector": "",
-      "name_selector": "",
-      "title_selector": "",
+      "list_selector": "a[href*=\"/akademik-kadro/\"]:has(p)",
+      "name_selector": "h3",
+      "title_selector": "p",
       "keyword_selector": "",
       "next_page_selector": ""
     }
@@ -523,17 +523,17 @@
     "name": "Eskişehir Teknik Üniversitesi",
     "country": "TR",
     "openalex_id": "I4210091955",
-    "department_url": null,
+    "department_url": "https://ceng.eskisehir.edu.tr/tr/Icerik/Detay/kisiler-2",
     "aliases": [
       "ESTÜ",
       "Eskisehir Technical University"
     ],
     "scraper": {
       "type": "static",
-      "list_selector": "",
-      "name_selector": "",
+      "list_selector": "div.faculty-card:has(div.contact-info):not(:has(span.title:-soup-contains(\"Sekreter\")))",
+      "name_selector": "div.faculty-info h3",
       "title_selector": "",
-      "keyword_selector": "",
+      "keyword_selector": "div.research-tags span.tag",
       "next_page_selector": ""
     }
   },

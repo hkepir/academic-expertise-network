@@ -6,7 +6,7 @@ import pytest
 
 from src.data_layer.veri_dogrulama import DataLoader
 from src.data_layer.veri_kaydetme import save_csv
-from src.data_layer.veri_temizleme import AreaNormalizer
+from src.data_layer.veri_temizleme import AreaNormalizer, DataCleaner
 from src.models import Academic
 from src.utils.exceptions import DataLoadError
 from src.utils.metin_isleme import split_title_and_name
@@ -60,3 +60,23 @@ def test_area_normalizer_synonyms():
 def test_split_title_and_name():
     """"Prof. Dr. Ayşe Yılmaz" -> ("Prof. Dr.", "Ayşe Yılmaz")"""
     assert split_title_and_name("Prof. Dr. Ayşe Yılmaz") == ("Prof. Dr.", "Ayşe Yılmaz")
+
+
+@pytest.mark.parametrize(
+    ("raw_name", "raw_title", "expected"),
+    [
+        ("Ayşe Yılmaz", "Professor", "Prof. Dr."),
+        ("Ayşe Yılmaz", "Assoc. Prof. Dr.", "Doç. Dr."),
+        ("Ayşe Yılmaz", "Asst. Prof.", "Dr. Öğr. Üyesi"),
+        ("Ayşe Yılmaz", "Res. Asst.", "Arş. Gör."),
+        ("Ayşe Yılmaz", "Lecturer", "Öğr. Gör."),
+        ("Assistant Professor Ayşe Yılmaz", "", "Dr. Öğr. Üyesi"),  # Unvan isimden ayrıştırılınca da çevrilir
+        ("Ayşe Yılmaz", "Dr. Öğr. Üyesi", "Dr. Öğr. Üyesi"),  # Zaten Türkçe olan değişmez
+        ("Ayşe Yılmaz", "Okutman", "Okutman"),  # Tabloda olmayan unvan olduğu gibi kalır
+    ],
+)
+def test_clean_academic_standardizes_title(raw_name, raw_title, expected):
+    """Web'den İngilizce/eksik gelen unvanlar tek Türkçe biçime indirgenmeli."""
+    academic = Academic(id="t1", name=raw_name, title=raw_title, university="Test Üniversitesi", areas={"ML"})
+    cleaned = DataCleaner(AreaNormalizer()).clean_academic(academic)
+    assert (cleaned.name, cleaned.title) == ("Ayşe Yılmaz", expected)

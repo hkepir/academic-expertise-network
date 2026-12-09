@@ -33,21 +33,41 @@ class LoadReport:
     total_rows: int = 0
     valid_rows: int = 0
     errors: list[RowError] = field(default_factory=list)
-    warnings: list[RowError] = field(default_factory=list)   # ör. alanı olmayan hoca, tekrar kayıt
+    warnings: list[RowError] = field(default_factory=list)   # ör. alanı, unvanı veya bölümü boş hoca
+    missing_title: int = 0           # Unvanı boş geçerli kayıt sayısı
+    missing_department: int = 0      # Bölümü boş geçerli kayıt sayısı
+    missing_areas: int = 0           # Çalışma alanı boş geçerli kayıt sayısı
+    openalex_only_universities: list[str] = field(default_factory=list)  # Web sayfasından hiç veri gelmeyenler
 
     @property
     def invalid_rows(self) -> int:
         return len(self.errors)
 
-    def summary(self) -> str:
-        """Kullanıcıya gösterilecek okunabilir özet metni."""
+    def _overview_lines(self) -> list[str]:
+        """Özet ve dosya raporunun ortak başı: sayılar + eksik bilgi dökümü."""
         lines = [
             f"Veri Kaynağı   : {self.source or '-'}",
             f"Toplam Kayıt   : {self.total_rows}",
             f"Geçerli Kayıt  : {self.valid_rows}",
             f"Hatalı (Atlanan): {self.invalid_rows}",
             f"Uyarı Sayısı   : {len(self.warnings)}",
+            "",
+            "Eksik Bilgi (kayıtlar atlanmadı, uyarı olarak raporlandı):",
+            f"  Unvanı boş         : {self.missing_title} / {self.valid_rows}",
+            f"  Bölümü boş         : {self.missing_department} / {self.valid_rows}",
+            f"  Çalışma alanı boş  : {self.missing_areas} / {self.valid_rows}",
         ]
+        if self.openalex_only_universities:
+            lines.append(
+                f"  Yalnızca OpenAlex verisi olan üniversiteler ({len(self.openalex_only_universities)}; "
+                "web sayfası okunamadığı için unvan/bölüm yok):"
+            )
+            lines.extend(f"    - {university}" for university in self.openalex_only_universities)
+        return lines
+
+    def summary(self) -> str:
+        """Kullanıcıya gösterilecek okunabilir özet metni."""
+        lines = self._overview_lines()
         if self.errors:
             lines.append("\nAtlanan Hatalı Satırlar:")
             for err in self.errors:
@@ -63,13 +83,7 @@ class LoadReport:
         path = Path(path)
         path.parent.mkdir(parents=True, exist_ok=True)
         # Dosyaya yazarken tüm uyarıları da tam liste olarak kaydet
-        lines = [
-            f"Veri Kaynağı   : {self.source or '-'}",
-            f"Toplam Kayıt   : {self.total_rows}",
-            f"Geçerli Kayıt  : {self.valid_rows}",
-            f"Hatalı (Atlanan): {self.invalid_rows}",
-            f"Uyarı Sayısı   : {len(self.warnings)}",
-        ]
+        lines = self._overview_lines()
         if self.errors:
             lines.append("\nAtlanan Hatalı Satırlar:")
             lines.extend(f"  - Satır {e.row_number}: {e.reason}" for e in self.errors)
@@ -220,12 +234,24 @@ class DataLoader:
                 ],
             )
 
-            # Alanı boş olan akademisyenler (ör. yayını olmayan Arş. Gör.) geçerli sayılır, uyarıya eklenir
-            if not academic.areas:
+            # Alanı, unvanı veya bölümü boş olan akademisyenler geçerli sayılır; eksikler tek uyarıda raporlanır
+            missing = [
+                name
+                for name, is_missing in (
+                    ("çalışma alanı", not academic.areas),
+                    ("unvan", not academic.title),
+                    ("bölüm", not academic.department),
+                )
+                if is_missing
+            ]
+            report.missing_areas += not academic.areas
+            report.missing_title += not academic.title
+            report.missing_department += not academic.department
+            if missing:
                 report.warnings.append(
                     RowError(
                         row_number=idx,
-                        reason=f"Çalışma alanı boş: {academic.name} ({academic.university})",
+                        reason=f"Boş bilgi ({', '.join(missing)}): {academic.name} ({academic.university})",
                         raw=rec,
                     )
                 )
@@ -233,4 +259,13 @@ class DataLoader:
             academics.append(academic)
 
         report.valid_rows = len(academics)
+        report.openalex_only_universities = self._openalex_only_universities(academics)
         return academics, report
+
+    @staticmethod
+    def _openalex_only_universities(academics: list[Academic]) -> list[str]:
+        """Tüm hocalarının kaynağı yalnızca OpenAlex olan (web sayfasından veri gelmemiş) üniversiteler."""
+        sources_by_university: dict[str, set[str]] = {}
+        for academic in academics:
+            sources_by_university.setdefault(academic.university, set()).update(academic.sources or ["-"])
+        return sorted(university for university, sources in sources_by_university.items() if sources == {"openalex"})
