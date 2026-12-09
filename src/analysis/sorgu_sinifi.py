@@ -100,7 +100,12 @@ class QueryService:
 
         Bulunamazsa yazılışı en çok benzeyen isim önerileriyle birlikte
         `AcademicNotFoundError` fırlatır; arayüz bunu yakalayıp önerileri gösterir.
+        Arayüz, aynı isimli hocaları (ör. iki "Elif Kartal") ayırt etmek için ad yerine
+        doğrudan akademisyen kimliğini (id) de gönderebilir.
         """
+        if name in self._by_id:
+            return self._by_id[name]
+
         matches = self.find_academics_by_name(name)
         if matches:
             return matches[0]

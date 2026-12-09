@@ -43,7 +43,8 @@ def export_interactive(
         target_graph = graph
 
     # 3) Pyvis HTML ağ nesnesini oluştur ve fizik yerleşim ayarını ekle
-    network = Network(height="650px", width="100%", bgcolor="#FFFFFF", font_color="#222222")
+    # cdn_resources="remote": JS/CSS internetten yüklenir; "local" (varsayılan) proje köküne lib/ klasörü kopyalıyordu
+    network = Network(height="650px", width="100%", bgcolor="#FFFFFF", font_color="#222222", cdn_resources="remote")
     network.barnes_hut(gravity=-3000, central_gravity=0.3, spring_length=120)
 
     # 4) Her düğümü türüne göre renklendirip üzerine gelince bilgi gösterecek şekilde ekle

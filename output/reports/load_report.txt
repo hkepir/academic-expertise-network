@@ -1,0 +1,5 @@
+Veri Kaynağı   : D:\Donem-Ders-Projesi\data\processed\academics.json
+Toplam Kayıt   : 705
+Geçerli Kayıt  : 705
+Hatalı (Atlanan): 0
+Uyarı Sayısı   : 0

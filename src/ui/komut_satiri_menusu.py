@@ -39,22 +39,12 @@ from src.analysis.performans import run_similarity_benchmark, save_results_csv
 from src.models import Academic
 from src.ui.bicimlendiriciler import format_academic, format_path, format_table, print_error, print_header
 from src.utils.exceptions import EntityNotFoundError, ProjectError
+from src.utils.metin_isleme import slugify
 from src.visualization.interactive import export_interactive
 from src.visualization.static_plots import draw_ego_graph, draw_full_graph
 
 if TYPE_CHECKING:
     from src.uygulama_baglami import AppContext
-
-
-def _safe_filename(text: str) -> str:
-    """Dosya adı olarak kullanılacak metindeki özel karakterleri '_' yapar."""
-    # TODO: metin_isleme.slugify() tamamlandığında doğrudan slugify kullanılabilir
-    return "".join(c if c.isalnum() else "_" for c in text.lower()).strip("_") or "graf"
-
-
-def _safe_filename(text: str) -> str:
-    """Dosya adı olarak kullanılacak metindeki özel karakterleri '_' yapar."""
-    return "".join(c if c.isalnum() else "_" for c in text.lower()).strip("_") or "graf"
 
 
 class CLIApp:
@@ -149,9 +139,9 @@ class CLIApp:
             if items: return items
             print_error("En az bir geçerli öğe girmelisiniz.")
 
-    def _choose_academic(self, prompt: str) -> Academic:
-        """Ad sorar; aynı adda birden fazla kişi varsa üniversiteye göre seçtirir."""
-        name = self._ask(prompt)
+    def _choose_academic(self, prompt: str, name: str = "") -> Academic:
+        """Ad sorar (veya verilen `name`i kullanır); aynı adda birden fazla kişi varsa üniversiteye göre seçtirir."""
+        name = name or self._ask(prompt)
         matches = self.context.queries.find_academics_by_name(name)
         if not matches: return self.context.queries.find_academic(name)  # Öneri listeli AcademicNotFoundError fırlatır
         if len(matches) == 1: return matches[0]
@@ -172,14 +162,12 @@ class CLIApp:
         area = self._ask("Araştırma alanı")
         results = self.context.queries.academics_in_area(area)
         print_header(f"'{area}' Alanındaki Akademisyenler ({len(results)})")
-        # Academic.area_count henüz # TODO iken sorun çıkmaması için len(a.areas) kullanıldı
-        rows = [[a.name, a.title, a.university, len(a.areas)] for a in results]
-        
+        rows = [[a.name, a.title, a.university, a.area_count] for a in results]
         print(format_table(["Ad", "Unvan", "Üniversite", "Alan Sayısı"], rows))
 
     def handle_areas_of_academic(self) -> None:
         acc = self._choose_academic("Akademisyen adı")
-        areas = self.context.queries.areas_of_academic(acc.name)
+        areas = self.context.queries.areas_of_academic(acc.id)  # id: aynı isimli hocalar karışmasın
         print_header(format_academic(acc))
         rows = [[idx, area] for idx, area in enumerate(areas, start=1)]
         print(format_table(["#", "Çalışma Alanı"], rows))
@@ -195,7 +183,7 @@ class CLIApp:
     def handle_shortest_path(self) -> None:
         acc_a = self._choose_academic("1. akademisyen adı")
         acc_b = self._choose_academic("2. akademisyen adı")
-        steps = self.context.queries.shortest_path(acc_a.name, acc_b.name)
+        steps = self.context.queries.shortest_path(acc_a.id, acc_b.id)
         print_header("En Kısa Bağlantı Yolu")
         
         if not steps:
@@ -221,15 +209,15 @@ class CLIApp:
 
     def handle_similar_academics(self) -> None:
         acc = self._choose_academic("Akademisyen adı")
-        top_n = self._ask_int("Kaç benzer akademisyen gösterilsin", default=5)  # TODO: default=5 değeri nihai yapıya göre değiştirilecek
-        results = self.context.queries.similar_academics(acc.name, top_n=top_n)
+        top_n = self._ask_int("Kaç benzer akademisyen gösterilsin", default=sabitler.DEFAULT_TOP_N)
+        results = self.context.queries.similar_academics(acc.id, top_n=top_n)
         print_header(f"{acc.name} İçin En Benzer {top_n} Akademisyen")
         rows = [[other.name, other.university, f"{score:.3f}"] for other, score in results]
         print(format_table(["Akademisyen", "Üniversite", "Jaccard Skoru"], rows))
 
     def handle_university_top_areas(self) -> None:
         uni = self._ask("Üniversite adı (tümü için boş bırakın)", allow_empty=True) or None
-        top_n = self._ask_int("Üniversite başına kaç alan gösterilsin", default=5)  # TODO: default=5 değeri nihai yapıya göre değiştirilecek
+        top_n = self._ask_int("Üniversite başına kaç alan gösterilsin", default=sabitler.DEFAULT_TOP_N)
         data = self.context.queries.university_top_areas(university=uni, top_n=top_n)
         print_header("Üniversitelerin Güçlü Olduğu Alanlar")
         rows = [[u, area, count] for u, items in data.items() for area, count in items]
@@ -294,12 +282,12 @@ class CLIApp:
             area = self.context.queries.find_area(self._ask("Alan adı"))
             radius = self._ask_int("Komşuluk yarıçapı (1 veya 2)", default=1)
             # NOT: graf_olusturucu.area_node tamamlandığında f"{sabitler.AREA_PREFIX}..." yerine kullanılabilir
-            path = draw_ego_graph(self.context.graphs.academic_area, f"{sabitler.AREA_PREFIX}{area}", sabitler.FIGURES_DIR / f"area_{_safe_filename(area)}.png", radius=radius)
+            path = draw_ego_graph(self.context.graphs.academic_area, f"{sabitler.AREA_PREFIX}{area}", sabitler.FIGURES_DIR / f"area_{slugify(area)}.png", radius=radius)
         elif choice == "4":
             uni = self.context.queries.find_university(self._ask("Üniversite adı"))
             radius = self._ask_int("Komşuluk yarıçapı (1 veya 2)", default=1)
             # NOT: graf_olusturucu.university_node tamamlandığında f"{sabitler.UNIVERSITY_PREFIX}..." yerine kullanılabilir
-            path = draw_ego_graph(self.context.graphs.university_area, f"{sabitler.UNIVERSITY_PREFIX}{uni}", sabitler.FIGURES_DIR / f"uni_{_safe_filename(uni)}.png", radius=radius)
+            path = draw_ego_graph(self.context.graphs.university_area, f"{sabitler.UNIVERSITY_PREFIX}{uni}", sabitler.FIGURES_DIR / f"uni_{slugify(uni)}.png", radius=radius)
         else:
             print_error("Geçersiz seçim. Lütfen 1-4 arası bir numara girin.")
             return
@@ -318,8 +306,7 @@ class CLIApp:
                 r.n_academics,
                 f"{r.brute_force_seconds:.6f}",
                 f"{r.inverted_index_seconds:.6f}",
-                # TODO: BenchmarkResult.speedup tamamlandığında oran hesabı yerine doğrudan r.speedup kullanılabilir
-                f"{(r.brute_force_seconds / r.inverted_index_seconds if r.inverted_index_seconds > 0 else 0.0):.2f}x",
+                f"{r.speedup:.2f}x",
                 "Evet" if r.results_match else "Hayır",
             ]
             for r in results
@@ -328,20 +315,9 @@ class CLIApp:
         print(f"\nSonuçlar kaydedildi: {sabitler.BENCHMARK_RESULTS_FILE}")
 
     def handle_report(self) -> None:
-        report = self.context.load_report
         print_header("Veri Yükleme Raporu")
-        try:
-            print(f"\n{report.summary()}")
-        except NotImplementedError:
-            # TODO: LoadReport.summary() tamamlandığında bu yedek tablo bloğu kaldırılabilir
-            rows = [
-                ["Kaynak", report.source or "-"],
-                ["Toplam Satır", report.total_rows],
-                ["Geçerli Satır", report.valid_rows],
-                ["Hatalı Satır", len(report.errors)],
-                ["Uyarı Sayısı", len(report.warnings)],
-            ]
-            print(format_table(["Bilgi", "Değer"], rows))
+        print(f"\n{self.context.load_report.summary()}")
+        print(f"\nRapor dosyası: {sabitler.LOAD_REPORT_FILE}")
 
         print_header("Graf Özetleri")
         for line in self.context.graphs.summaries(): print(f"  - {line}")
@@ -356,7 +332,7 @@ class CLIApp:
             name = self._ask("Merkez akademisyen adı (tüm benzerlik grafı için boş bırakın)", allow_empty=True)
             center, out_name = None, "interactive_similarity.html"
             if name:
-                acc = self.context.queries.find_academic(name)
+                acc = self._choose_academic("", name=name)  # Aynı adda birden fazla kişi varsa seçtirir
                 center, out_name = f"{sabitler.ACADEMIC_PREFIX}{acc.id}", f"interactive_{acc.id}.html"
             sabitler.INTERACTIVE_DIR.mkdir(parents=True, exist_ok=True)
             # NOT: Test veya sunucu ortamında tarayıcı açılmasın istenirse open_browser=False yapılabilir
@@ -366,13 +342,12 @@ class CLIApp:
             communities = detect_communities(self.context.graphs.academic_similarity)
             infos = analyze_communities(communities, self.context.academics)
             print_header(f"Topluluk Tespiti ({len(infos)} topluluk)")
-            # TODO: CommunityInfo.university_count tamamlandığında len(c.universities) yerine kullanılabilir; [:3] alanı da değiştirilebilir
             rows = [
-                [c.index, c.size, len(c.universities), ", ".join(f"{area} ({cnt})" for area, cnt in c.top_areas[:3])]
+                [c.index, c.size, c.university_count, ", ".join(f"{area} ({cnt})" for area, cnt in c.top_areas[:3])]
                 for c in infos
             ]
             print(format_table(["Topluluk", "Kişi", "Üniversite", "Baskın Alanlar"], rows))
-            cross_count = sum(1 for c in infos if len(c.universities) > 1)
+            cross_count = sum(1 for c in infos if c.university_count > 1)
             print(f"\nÜniversite sınırlarını aşan topluluk sayısı: {cross_count} / {len(infos)}")
         else:
             print_error("Geçersiz seçim. Lütfen 1 veya 2 girin.")
