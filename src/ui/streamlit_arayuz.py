@@ -16,6 +16,7 @@ import streamlit as st
 import streamlit.components.v1 as components
 
 from src import sabitler
+from src.analysis.alanlar_arasi_iliski import AreaHierarchy
 from src.analysis.community import analyze_communities, detect_communities
 from src.models import Academic
 from src.ui.bicimlendiriciler import format_academic, format_path
@@ -117,7 +118,12 @@ def _view_university(ctx: AppContext) -> None:
         uni_filter = st.text_input("Üniversite filtresi (boş = tümü)", key="q_top_uni").strip() or None
         if st.button("Güçlü Alanları Göster", key="btn_top_uni"):
             data = ctx.queries.university_top_areas(university=uni_filter, top_n=5)  # TODO: Varsayılan 5 nihai yapıya göre ayarlanabilir
-            rows = [{"Üniversite": u, "Alan": area, "Hoca Sayısı": cnt} for u, items in data.items() for area, cnt in items]
+            rows = []
+            for u, items in data.items():
+                uni_academics = ctx.queries.academics_in_university(u)
+                for area, cnt in items:
+                    names = ", ".join(a.name for a in uni_academics if area in a.areas)
+                    rows.append({"Üniversite": u, "Alan": area, "Hoca Sayısı": cnt, "Akademisyenler": names})
             st.dataframe(rows, use_container_width=True, hide_index=True)
 
     with t3:
@@ -168,8 +174,33 @@ def _view_graph_analysis(ctx: AppContext) -> None:
         st.dataframe([{"Özellik": k, "Değer": v} for k, v in summary.items()], use_container_width=True, hide_index=True)
 
 
+def _build_area_tree_lines(hierarchy: AreaHierarchy, area: str, prefix: str = "", is_last: bool = True, is_root: bool = True) -> list[str]:
+    """Alan hiyerarşisini Streamlit'te gösterilecek ağaç satırlarına çevirir."""
+    lines: list[str] = []
+    if is_root:
+        lines.append(area)
+        child_prefix = ""
+    else:
+        branch = "└── " if is_last else "├── "
+        lines.append(f"{prefix}{branch}{area}")
+        child_prefix = prefix + ("    " if is_last else "│   ")
+
+    children = sorted(hierarchy._children.get(area, set()))
+    for idx, child in enumerate(children):
+        lines.extend(
+            _build_area_tree_lines(
+                hierarchy,
+                child,
+                prefix=child_prefix,
+                is_last=(idx == len(children) - 1),
+                is_root=False,
+            )
+        )
+    return lines
+
+
 def _view_bonus(ctx: AppContext) -> None:
-    t1, t2 = st.tabs(["Etkileşimli Graf (pyvis)", "Topluluk Tespiti"])
+    t1, t2, t3 = st.tabs(["Etkileşimli Graf (pyvis)", "Topluluk Tespiti", "Alan Hiyerarşisi"])
 
     with t1:
         name = st.text_input("Merkez akademisyen (boş = tüm benzerlik grafı)", key="q_pyvis").strip()
@@ -190,6 +221,18 @@ def _view_bonus(ctx: AppContext) -> None:
         st.dataframe(rows, use_container_width=True, hide_index=True)
         cross_count = sum(1 for c in infos if len(c.universities) > 1)
         st.info(f"Üniversite sınırlarını aşan topluluk sayısı: {cross_count} / {len(infos)}")
+
+    with t3:
+        if not sabitler.AREA_HIERARCHY_FILE.exists():
+            st.warning("Alan hiyerarşisi dosyası bulunamadı.")
+        else:
+            hierarchy = AreaHierarchy.from_json(sabitler.AREA_HIERARCHY_FILE)
+            roots = sorted(area for area, parent in hierarchy._parent.items() if parent is None)
+            st.caption(f"Toplam {len(hierarchy._parent)} çalışma alanı ({len(roots)} ana dal)")
+            tree_lines: list[str] = []
+            for root in roots:
+                tree_lines.extend(_build_area_tree_lines(hierarchy, root))
+            st.code("\n".join(tree_lines), language="text")
 
 
 _VIEWS: dict[str, Callable[[AppContext], None]] = {
